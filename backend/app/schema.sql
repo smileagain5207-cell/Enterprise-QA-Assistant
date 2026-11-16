@@ -1,0 +1,84 @@
+-- 企业知识库 RAG 数据库结构（幂等，每次启动执行）
+-- {embedding_dim} 由 Python 侧格式化替换
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- ---------------- 用户 ----------------
+CREATE TABLE IF NOT EXISTS users (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email         text NOT NULL UNIQUE,
+    display_name  text NOT NULL DEFAULT '',
+    password_hash text NOT NULL,
+    role          text NOT NULL DEFAULT 'user',   -- user | admin
+    is_active     boolean NOT NULL DEFAULT true,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- ---------------- 文档 ----------------
+CREATE TABLE IF NOT EXISTS documents (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    filename     text NOT NULL,
+    ext          text NOT NULL,
+    mime         text,
+    size_bytes   bigint NOT NULL DEFAULT 0,
+    sha256       text NOT NULL,
+    stored_path  text NOT NULL,
+    status       text NOT NULL DEFAULT 'queued',  -- queued|parsing|chunking|embedding|ready|failed
+    stage        text NOT NULL DEFAULT '',
+    progress     int  NOT NULL DEFAULT 0,
+    error        text,
+    attempts     int  NOT NULL DEFAULT 0,
+    page_count   int  NOT NULL DEFAULT 0,
+    char_count   int  NOT NULL DEFAULT 0,
+    chunk_count  int  NOT NULL DEFAULT 0,
+    parser       text,
+    uploaded_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS documents_created_idx ON documents (created_at DESC);
+CREATE INDEX IF NOT EXISTS documents_sha_idx ON documents (sha256);
+CREATE INDEX IF NOT EXISTS documents_status_idx ON documents (status);
+
+-- ---------------- 切片 ----------------
+CREATE TABLE IF NOT EXISTS chunks (
+    id          bigserial PRIMARY KEY,
+    doc_id      uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    seq         int  NOT NULL,
+    heading     text NOT NULL DEFAULT '',
+    content     text NOT NULL,
+    content_seg text NOT NULL DEFAULT '',          -- jieba 分词结果，供 tsvector 回退路径使用
+    page_from   int,
+    page_to     int,
+    embedding   vector({embedding_dim}) NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks (doc_id, seq);
+CREATE INDEX IF NOT EXISTS chunks_fts_idx ON chunks USING gin (to_tsvector('simple', content_seg));
+CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON chunks
+    USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 100);
+
+-- ---------------- 会话 / 消息 ----------------
+CREATE TABLE IF NOT EXISTS conversations (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    uuid REFERENCES users(id) ON DELETE CASCADE,
+    title      text NOT NULL DEFAULT '新对话',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS conversations_user_idx ON conversations (user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id              bigserial PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role            text NOT NULL,                  -- user | assistant
+    content         text NOT NULL,
+    citations       jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages (conversation_id, id);

@@ -1,0 +1,213 @@
+"""问答（SSE 流式）与历史会话。"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from ..rag.generate import build_messages, no_context_answer, stream_answer
+from ..rag.search import build_citations, hybrid_search
+from ..security import get_current_user
+
+router = APIRouter(prefix="/api", tags=["chat"])
+log = logging.getLogger(__name__)
+
+
+class ChatIn(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: uuid.UUID | None = None
+    top_k: int | None = Field(default=None, ge=1, le=20)
+
+
+def _sse(event: str, data) -> str:
+    payload = json.dumps(data, ensure_ascii=False)
+    return f"event: {event}\ndata: {payload}\n\n"
+
+
+async def _history(pool, conversation_id: uuid.UUID, limit: int = 6) -> list[dict]:
+    rows = await pool.fetch(
+        "SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT $2",
+        conversation_id,
+        limit,
+    )
+    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+
+@router.post("/chat")
+async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_current_user)):
+    pool = request.app.state.pool
+    question = payload.question.strip()
+
+    # 会话：不存在则创建
+    conversation_id = payload.conversation_id
+    if conversation_id is None:
+        conversation_id = await pool.fetchval(
+            "INSERT INTO conversations (user_id, title) VALUES ($1, $2) RETURNING id",
+            user["id"],
+            question[:40] or "新对话",
+        )
+    else:
+        owned = await pool.fetchval(
+            "SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2", conversation_id, user["id"]
+        )
+        if not owned:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "会话不存在")
+
+    history = await _history(pool, conversation_id)
+    await pool.execute(
+        "INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'user', $2)",
+        conversation_id,
+        question,
+    )
+
+    async def event_stream() -> AsyncIterator[str]:
+        answer_parts: list[str] = []
+        citations: list[dict] = []
+        errored = False
+        try:
+            yield _sse("meta", {"conversation_id": str(conversation_id)})
+
+            rows = await hybrid_search(question, payload.top_k)
+            citations = build_citations(rows)
+            yield _sse("citations", {"items": citations})
+
+            if not rows:
+                text = no_context_answer()
+                answer_parts.append(text)
+                yield _sse("token", {"t": text})
+            else:
+                messages = build_messages(question, rows, history)
+                async for piece in stream_answer(messages):
+                    answer_parts.append(piece)
+                    yield _sse("token", {"t": piece})
+
+            yield _sse("done", {"conversation_id": str(conversation_id)})
+
+        except Exception as exc:  # noqa: BLE001
+            errored = True
+            log.exception("问答失败：%s", exc)
+            yield _sse("error", {"message": str(exc)})
+        finally:
+            answer = "".join(answer_parts).strip()
+            if answer:
+                try:
+                    await pool.execute(
+                        "INSERT INTO messages (conversation_id, role, content, citations) "
+                        "VALUES ($1, 'assistant', $2, $3::jsonb)",
+                        conversation_id,
+                        answer,
+                        json.dumps(citations if not errored else [], ensure_ascii=False),
+                    )
+                    await pool.execute(
+                        "UPDATE conversations SET updated_at = now() WHERE id = $1", conversation_id
+                    )
+                except Exception:  # noqa: BLE001
+                    log.exception("保存回答失败")
+
+    headers = {
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+        "Connection": "keep-alive",
+    }
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers=headers)
+
+
+@router.get("/conversations")
+async def list_conversations(request: Request, user: dict = Depends(get_current_user)) -> list[dict]:
+    rows = await request.app.state.pool.fetch(
+        "SELECT id, title, created_at, updated_at FROM conversations WHERE user_id = $1 "
+        "ORDER BY updated_at DESC LIMIT 100",
+        user["id"],
+    )
+    return [
+        {
+            "id": str(r["id"]),
+            "title": r["title"],
+            "created_at": r["created_at"].isoformat(),
+            "updated_at": r["updated_at"].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/conversations/{conversation_id}")
+async def get_conversation(
+    conversation_id: uuid.UUID, request: Request, user: dict = Depends(get_current_user)
+) -> dict:
+    pool = request.app.state.pool
+    conv = await pool.fetchrow(
+        "SELECT id, title FROM conversations WHERE id = $1 AND user_id = $2", conversation_id, user["id"]
+    )
+    if conv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "会话不存在")
+    rows = await pool.fetch(
+        "SELECT id, role, content, citations, created_at FROM messages "
+        "WHERE conversation_id = $1 ORDER BY id",
+        conversation_id,
+    )
+    return {
+        "id": str(conv["id"]),
+        "title": conv["title"],
+        "messages": [
+            {
+                "id": r["id"],
+                "role": r["role"],
+                "content": r["content"],
+                "citations": json.loads(r["citations"]) if isinstance(r["citations"], str) else (r["citations"] or []),
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(
+    conversation_id: uuid.UUID, request: Request, user: dict = Depends(get_current_user)
+) -> dict:
+    await request.app.state.pool.execute(
+        "DELETE FROM conversations WHERE id = $1 AND user_id = $2", conversation_id, user["id"]
+    )
+    return {"ok": True}
+
+
+@router.get("/stats")
+async def stats(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    from ..config import settings
+    from ..db import score_fn, search_backend
+
+    pool = request.app.state.pool
+    row = await pool.fetchrow(
+        "SELECT count(*) AS docs, coalesce(sum(chunk_count), 0)::bigint AS chunks, "
+        "coalesce(sum(char_count), 0)::bigint AS chars, coalesce(sum(size_bytes), 0)::bigint AS bytes, "
+        "count(*) FILTER (WHERE status = 'ready') AS ready, "
+        "count(*) FILTER (WHERE status = 'failed') AS failed, "
+        "count(*) FILTER (WHERE status NOT IN ('ready', 'failed')) AS pending "
+        "FROM documents"
+    )
+    users = await pool.fetchval("SELECT count(*) FROM users")
+    return {
+        "documents": row["docs"],
+        "documents_ready": row["ready"],
+        "documents_failed": row["failed"],
+        "documents_pending": row["pending"],
+        "chunks": row["chunks"],
+        "chars": row["chars"],
+        "bytes": row["bytes"],
+        "users": users,
+        "search_backend": search_backend(),
+        "score_fn": score_fn() or "ts_rank_cd",
+        "embedding_provider": settings.embedding_provider,
+        "embedding_model": settings.embedding_model
+        if settings.embedding_provider == "openai"
+        else settings.local_embedding_model,
+        "embedding_dim": settings.embedding_dim,
+        "llm_model": settings.llm_model,
+        "rerank_enabled": settings.rerank_enabled,
+    }

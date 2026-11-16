@@ -1,0 +1,231 @@
+# 企业知识库 RAG 系统
+
+BM25 关键词检索 + 向量语义检索的混合检索知识库，支持上百份文档批量上传、多用户并发问答、答案引用溯源。
+
+```
+┌──────────────┐   SSE 流式问答   ┌────────────────────────┐
+│  Next.js 15  │ ───────────────► │  FastAPI (2 workers)   │
+│  对话 / 知识库 │ ◄─────────────── │  鉴权 / 上传 / 检索/生成 │
+└──────────────┘                  └───────┬──────────┬─────┘
+                                          │          │ 入队
+                              ┌───────────▼──┐   ┌───▼──────────────┐
+                              │  PostgreSQL  │   │ Redis(队列/限流)  │
+                              │  ParadeDB:   │   └───┬──────────────┘
+                              │  · pgvector  │       │ 消费
+                              │  · pg_search │   ┌───▼──────────────┐
+                              │    (BM25)    │   │ ARQ worker       │
+                              └──────────────┘   │ 解析→切分→向量化  │
+                                                 └──────────────────┘
+```
+
+## 技术选型
+
+| 层 | 选择 | 理由 |
+|---|---|---|
+| 数据库 | PostgreSQL + pgvector + pg_search(ParadeDB) | 一个库同时提供向量检索与**真 BM25**，`pdb.jieba` 中文分词；百份文档量级无需 ES/Milvus |
+| 检索 | BM25 Top50 ∥ 向量 Top50 → RRF(k=60) → 可选重排 → Top6 | RRF 无需分数归一化，对中英混排、专有名词与口语化提问都稳 |
+| 后端 | FastAPI + asyncpg（手写 SQL，无 ORM） | 全异步，100 用户/10+ 并发下连接池稳定可控 |
+| 异步任务 | ARQ（Redis） | 解析+向量化不阻塞 HTTP；100 份文件可一次性提交后离开页面 |
+| 解析 | markitdown（pdf/docx/xlsx/pptx/html）+ PyMuPDF 兜底 | 统一入口，PDF 抽不出文字时自动换引擎 |
+| 向量 | 云端 OpenAI 兼容 API 为主，本地 fastembed(ONNX) 兜底 | 本机无 GPU，CPU 跑生成模型不可行，但向量化可以本地做 |
+| 前端 | Next.js 15 + Tailwind | 流式渲染、引用角标、上传进度全部自控 |
+
+### 检索后端有两条路径
+
+启动时自动探测：
+
+1. **pg_search（推荐，ParadeDB 镜像自带）** —— Tantivy 实现的 BM25，索引使用 `pdb.jieba` 中文分词器。
+2. **tsvector 回退** —— 入库时用 jieba 预分词写入 `chunks.content_seg`，查询走 `plainto_tsquery + ts_rank_cd`。
+
+二者的切换对上层透明，`GET /api/stats` 的 `search_backend` 字段可见当前生效路径。
+
+## 目录结构
+
+```
+backend/app
+├── main.py            FastAPI 入口（lifespan：建池 / 建表 / 探测检索后端 / 种子管理员）
+├── config.py          全部配置（环境变量）
+├── db.py              连接池、schema 初始化、BM25 索引与 score 函数探测
+├── schema.sql         表结构（幂等）
+├── security.py        bcrypt + JWT + 鉴权依赖
+├── storage.py         流式落盘 + sha256 去重
+├── api/auth.py        注册 / 登录 / 用户管理
+├── api/documents.py   批量上传、列表、切片预览、重建、删除
+├── api/chat.py        SSE 流式问答、会话历史、统计
+├── rag/parser.py      文档解析
+├── rag/chunker.py     结构感知切分（标题层级 + 段落 + 句子）
+├── rag/embedder.py    向量化（云端 / 本地）
+├── rag/indexer.py     入库流水线（带进度落库）
+├── rag/search.py      混合检索 + RRF + 重排
+├── rag/generate.py    提示词组装 + 流式生成
+└── worker.py          ARQ worker
+```
+
+## 快速开始（Docker Compose）
+
+前提：Docker Desktop 已启动。
+
+```powershell
+cd F:\ai-demo
+Copy-Item .env.example .env
+# 编辑 .env：至少填 LLM_API_KEY、EMBEDDING_API_KEY
+docker compose up -d --build
+docker compose logs -f api
+```
+
+- 前端：http://localhost:3000
+- 接口文档：http://localhost:8000/docs
+- 健康检查：http://localhost:8000/health
+
+首次登录用 `.env` 里的 `ADMIN_EMAIL` / `ADMIN_PASSWORD`（默认 `admin@example.com` / `admin12345`），登录后请在数据库改密或重新注册。
+
+### 环境注意事项（实测踩过的坑）
+
+**1. Docker Hub 拉不动镜像**
+
+用镜像加速，或先拉再打 tag（不用改 compose 文件）：
+
+```powershell
+docker pull docker.m.daocloud.io/library/redis:7-alpine
+docker tag docker.m.daocloud.io/library/redis:7-alpine redis:7-alpine
+docker pull docker.m.daocloud.io/paradedb/paradedb:latest
+docker tag docker.m.daocloud.io/paradedb/paradedb:latest paradedb/paradedb:latest
+```
+
+**2. 应用镜像构建慢（pypi / npm）**
+
+`.env` 里已经带好了 `UV_DEFAULT_INDEX` 与 `NPM_REGISTRY`，compose 会作为 build-arg 传进去。
+
+**3. `docker info` 报 `Docker Desktop is unable to start`**
+
+多半是 WSL2 后端卡住，重置一次即可：
+
+```powershell
+Get-Process -Name "Docker Desktop","com.docker.backend" | Stop-Process -Force
+wsl --shutdown
+Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+```
+
+**4. ParadeDB 用的是 PG18**
+
+PG18 官方镜像要求数据卷挂到 `/var/lib/postgresql`（不是 `/var/lib/postgresql/data`），本项目的 compose 已按这个来。若手动改成 PG16 镜像，要把挂载点改回 `/var/lib/postgresql/data`。
+
+**5. 本机实测版本**
+
+PostgreSQL 18.6 · pgvector 0.8.6 · pg_search 0.26.6（`paradedb/paradedb:latest`），BM25 索引自动使用 `pdb.jieba` 分词器。
+
+## 本地开发（不用容器跑应用）
+
+```powershell
+cd F:\ai-demo\backend
+uv venv --python 3.12
+uv pip install -r pyproject.toml
+# 可选：本地向量模型兜底
+# uv pip install "fastembed>=0.3.0"
+
+# 只把数据库和 Redis 跑在容器里
+docker compose up -d db redis
+
+uv run uvicorn app.main:app --reload --port 8000
+# 另开一个窗口跑 worker
+uv run python -m app.worker
+```
+
+前端：
+
+```powershell
+cd F:\ai-demo\frontend
+npm install
+npm run dev
+```
+
+## 配置模型
+
+任意 OpenAI 兼容服务都可以，改 `.env` 后重启 `api` 与 `worker`：
+
+```ini
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
+
+EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+EMBEDDING_MODEL=BAAI/bge-m3
+EMBEDDING_DIM=1024
+```
+
+**注意 `EMBEDDING_DIM` 必须等于模型实际输出维度**，否则启动时会报维度不匹配。
+
+### 更换向量模型 / 维度
+
+```sql
+-- 换模型后（维度不同时）先清空索引，再启动服务让它按新维度重建
+TRUNCATE chunks;
+UPDATE documents SET status='queued', progress=0, chunk_count=0;
+-- 然后在页面上逐个「重建」，或调用 POST /api/documents/{id}/reindex
+```
+
+### 本地向量兜底（断网/隐私）
+
+```ini
+EMBEDDING_PROVIDER=local
+LOCAL_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
+EMBEDDING_DIM=512
+HF_ENDPOINT=https://hf-mirror.com   # 国内网络
+```
+
+本地模型首次运行会下载权重（`BAAI/bge-m3` 在 4 核 CPU 上约 1~2 条/秒，适合小批量；`bge-small-zh-v1.5` 快 10 倍以上）。
+
+## API 一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/auth/register` | 注册（首个用户自动成为管理员） |
+| POST | `/api/auth/login` | 登录，返回 JWT |
+| GET | `/api/auth/me` | 当前用户 |
+| GET | `/api/auth/users` | 用户列表（管理员） |
+| PATCH | `/api/auth/users/{id}` | 停用/改角色（管理员） |
+| POST | `/api/documents` | 批量上传（multipart，字段名 `files`） |
+| GET | `/api/documents` | 文档列表（`keyword` / `doc_status`） |
+| GET | `/api/documents/{id}/chunks` | 切片预览 |
+| POST | `/api/documents/{id}/reindex` | 重建索引 |
+| DELETE | `/api/documents/{id}` | 删除文档及切片 |
+| POST | `/api/chat` | SSE 流式问答（`event: meta/citations/token/done/error`） |
+| GET | `/api/conversations` | 会话列表 |
+| GET | `/api/conversations/{id}` | 会话消息 |
+| GET | `/api/stats` | 知识库统计、当前检索后端 |
+
+## 并发与容量（100 用户场景）
+
+| 环节 | 设计 |
+|---|---|
+| HTTP | uvicorn 单进程（全异步）+ asyncpg 连接池 20 |
+| LLM | 进程内信号量 `LLM_CONCURRENCY`（默认 10），超出排队；不是无限打上游 |
+| Embedding | 信号量 `EMBEDDING_CONCURRENCY`（默认 4）+ 批量 32 条/次 |
+| 入库 | ARQ `max_jobs=2`，文档之间错峰，避免同时占满配额 |
+| 检索 | HNSW `m=16, ef_construction=100`，查询 `hnsw.ef_search=100`；10 万切片内单次 <20ms |
+| 上传 | 流式落盘 + 单文件 50MB 上限 + 单次 20 个文件 + sha256 去重 |
+
+## 常见问题
+
+**1. `docker info` 报 connect to the docker API failed**
+Docker Desktop 没启动，先打开它再执行 `docker compose up -d`。
+
+**2. ParadeDB 镜像拉不下来**
+换 tag：`paradedb/paradedb:0.20.0-pg18`，或临时用 `postgres:16` + 手动装 pgvector（此时 BM25 会自动走 tsvector 回退路径）。
+
+**3. 上传扫描版 PDF 报「未能提取到文字」**
+当前版本不含 OCR。用带文字层的 PDF，或先 OCR 后再上传。
+
+**4. 回答质量差**
+先看 `GET /api/stats` 的 `search_backend`：若是 `tsvector`，确认 ParadeDB 镜像正常；再调 `TOP_K_BM25` / `TOP_K_VECTOR` / `CHUNK_SIZE`。
+
+**5. 想验证检索是否真的混合**
+打开前端点引用角标，面板会显示「关键词 #3 · 语义 #7」这类命中来源；只出现在一路的说明另一路没命中。
+
+## 验收清单
+
+- [ ] `docker compose up -d --build` 后 5 个服务均 healthy/running
+- [ ] `GET /health` 返回 `status: ok` 且 `search_backend` 为 `pg_search`
+- [ ] 一次上传 20+ 份文件，列表进度从 `排队中 → 解析 → 向量化 → 已就绪`
+- [ ] 提问后答案带 `[1] [2]` 角标，点开有原文片段与页码
+- [ ] 同一个问题用「术语/型号」和「口语化描述」各问一次，都能命中
+- [ ] `DELETE /api/documents/{id}` 后该文档内容不再出现在答案里

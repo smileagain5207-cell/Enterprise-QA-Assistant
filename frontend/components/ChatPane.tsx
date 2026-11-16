@@ -1,0 +1,298 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { api, streamChat, type ChatMessage, type Citation } from "@/lib/api";
+import Markdown from "./Markdown";
+
+type Props = {
+  conversationId: string | null;
+  onConversationCreated: (id: string) => void;
+  onAnswered: () => void;
+};
+
+const SUGGESTIONS = [
+  "报销流程是什么样的？",
+  "新员工入职需要准备哪些材料？",
+  "差旅住宿标准是多少？",
+  "产品保修政策如何规定？",
+];
+
+export default function ChatPane({ conversationId, onConversationCreated, onAnswered }: Props) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const [error, setError] = useState("");
+  const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActiveCitation(null);
+    setError("");
+    if (!conversationId) {
+      setMessages([]);
+      return;
+    }
+    api
+      .getConversation(conversationId)
+      .then((data) => {
+        if (cancelled) return;
+        setMessages(
+          data.messages.map((m) => ({ ...m, citations: (m.citations as Citation[]) ?? [] })),
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载会话失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  function patchLast(updater: (msg: ChatMessage) => ChatMessage) {
+    setMessages((prev) => {
+      if (!prev.length) return prev;
+      const next = [...prev];
+      next[next.length - 1] = updater(next[next.length - 1]);
+      return next;
+    });
+  }
+
+  async function send(text?: string) {
+    const question = (text ?? input).trim();
+    if (!question || streaming) return;
+
+    setInput("");
+    setError("");
+    setActiveCitation(null);
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", content: question },
+      { role: "assistant", content: "", citations: [] },
+    ]);
+    setStreaming(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await streamChat(
+        question,
+        conversationId,
+        (evt) => {
+          switch (evt.type) {
+            case "meta": {
+              const convId = evt.conversation_id;
+              if (!conversationId) onConversationCreated(convId);
+              break;
+            }
+            case "citations": {
+              const items = evt.items;
+              patchLast((msg) => ({ ...msg, citations: items }));
+              break;
+            }
+            case "token": {
+              const piece = evt.t;
+              patchLast((msg) => ({ ...msg, content: msg.content + piece }));
+              break;
+            }
+            case "error":
+              setError(evt.message);
+              break;
+            default:
+              break;
+          }
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      if ((err as Error)?.name !== "AbortError") {
+        setError(err instanceof Error ? err.message : "问答失败");
+      }
+    } finally {
+      setStreaming(false);
+      abortRef.current = null;
+      onAnswered();
+    }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
+    setStreaming(false);
+  }
+
+  return (
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          {messages.length === 0 ? (
+            <div className="mx-auto max-w-2xl pt-16 text-center">
+              <h2 className="text-2xl font-semibold text-ink-900">问点什么？</h2>
+              <p className="mt-2 text-sm text-ink-500">
+                回答只依据知识库里的文档，并给出可点击的引用来源。
+              </p>
+              <div className="mt-8 grid gap-2 sm:grid-cols-2">
+                {SUGGESTIONS.map((item) => (
+                  <button
+                    key={item}
+                    onClick={() => send(item)}
+                    className="card px-4 py-3 text-left text-sm text-ink-700 transition hover:border-ink-300 hover:bg-white"
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-5">
+              {messages.map((msg, idx) => (
+                <div key={msg.id ?? idx} className={msg.role === "user" ? "flex justify-end" : ""}>
+                  {msg.role === "user" ? (
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-ink-900 px-4 py-2.5 text-[15px] leading-7 text-white">
+                      {msg.content}
+                    </div>
+                  ) : (
+                    <div className="flex gap-3">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-xs font-bold text-white">
+                        AI
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="card px-4 py-3">
+                          {msg.content ? (
+                            <Markdown
+                              text={msg.content}
+                              onCite={(i) =>
+                                setActiveCitation(
+                                  msg.citations?.find((c) => c.index === i) ?? null,
+                                )
+                              }
+                            />
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-sm text-ink-400">
+                              检索中<span className="animate-blink">…</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {!!msg.citations?.length && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {msg.citations.map((cite) => (
+                              <button
+                                key={`${cite.chunk_id}-${cite.index}`}
+                                onClick={() => setActiveCitation(cite)}
+                                className="chip border border-ink-200 bg-white text-ink-600 transition hover:border-blue-300 hover:text-blue-600"
+                                title={cite.snippet}
+                              >
+                                <span className="font-semibold text-blue-600">{cite.index}</span>
+                                <span className="max-w-[180px] truncate">{cite.filename}</span>
+                                {cite.location && <span className="text-ink-400">{cite.location}</span>}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {error && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-ink-200 bg-white px-4 py-3 sm:px-8">
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-end gap-2 rounded-xl border border-ink-200 bg-white p-2 focus-within:border-ink-400">
+              <textarea
+                className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-ink-400"
+                placeholder="输入问题，Enter 发送，Shift+Enter 换行"
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+              />
+              {streaming ? (
+                <button className="btn-ghost" onClick={stop}>
+                  停止
+                </button>
+              ) : (
+                <button className="btn-primary" onClick={() => send()} disabled={!input.trim()}>
+                  发送
+                </button>
+              )}
+            </div>
+            <p className="mt-1.5 text-center text-[11px] text-ink-400">
+              答案由 AI 依据知识库文档生成，请核对引用原文
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {activeCitation && (
+        <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-ink-200 bg-white p-4 lg:block">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-blue-600">引用 {activeCitation.index}</p>
+              <p className="mt-0.5 break-all text-sm font-semibold text-ink-900">
+                {activeCitation.filename}
+              </p>
+            </div>
+            <button
+              onClick={() => setActiveCitation(null)}
+              className="rounded p-1 text-ink-400 hover:bg-ink-100"
+              aria-label="关闭"
+            >
+              ✕
+            </button>
+          </div>
+
+          <dl className="mb-3 space-y-1 text-xs text-ink-500">
+            {activeCitation.heading && (
+              <div className="flex gap-2">
+                <dt className="shrink-0">章节</dt>
+                <dd className="truncate text-ink-700">{activeCitation.heading}</dd>
+              </div>
+            )}
+            {activeCitation.location && (
+              <div className="flex gap-2">
+                <dt className="shrink-0">位置</dt>
+                <dd className="text-ink-700">{activeCitation.location}</dd>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <dt className="shrink-0">命中</dt>
+              <dd className="text-ink-700">
+                {activeCitation.bm25_rank ? `关键词 #${activeCitation.bm25_rank}` : "关键词 未命中"}
+                {activeCitation.vector_rank
+                  ? ` · 语义 #${activeCitation.vector_rank}`
+                  : " · 语义 未命中"}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="whitespace-pre-wrap rounded-lg bg-ink-50 p-3 text-xs leading-6 text-ink-700">
+            {activeCitation.snippet}
+          </p>
+          <p className="mt-2 text-[11px] text-ink-400">仅展示前 300 字，完整内容可在知识库中查看</p>
+        </aside>
+      )}
+    </div>
+  );
+}

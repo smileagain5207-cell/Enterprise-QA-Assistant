@@ -1,0 +1,131 @@
+"""FastAPI 应用入口。"""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from arq import create_pool as create_arq_pool
+from arq.connections import RedisSettings
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .api import auth, chat, documents
+from .config import settings
+from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
+from .rag.embedder import warmup
+from .security import hash_password
+from .storage import ALLOWED_EXTENSIONS
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+log = logging.getLogger(__name__)
+
+
+async def _seed_admin(pool) -> None:
+    count = await pool.fetchval("SELECT count(*) FROM users")
+    if count:
+        return
+    await pool.execute(
+        "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1, $2, $3, 'admin')",
+        settings.admin_email.strip().lower(),
+        "管理员",
+        hash_password(settings.admin_password),
+    )
+    log.warning("已创建初始管理员：%s（请登录后立刻修改密码）", settings.admin_email)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    pool = await create_pool()
+    set_pool(pool)
+    app.state.pool = pool
+
+    await ensure_schema(pool)
+    await _seed_admin(pool)
+
+    app.state.arq = await create_arq_pool(RedisSettings.from_dsn(settings.redis_url))
+    await warmup()
+
+    log.info(
+        "启动完成 | 检索后端=%s | 向量=%s(%s, %dd) | LLM=%s | 允许格式=%d 种",
+        search_backend(),
+        settings.embedding_provider,
+        settings.embedding_model if settings.embedding_provider == "openai" else settings.local_embedding_model,
+        settings.embedding_dim,
+        settings.llm_model,
+        len(ALLOWED_EXTENSIONS),
+    )
+    try:
+        yield
+    finally:
+        await app.state.arq.aclose()
+        await pool.close()
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version="0.1.0",
+    description="企业知识库 RAG：BM25 关键词 + 向量语义混合检索，支持上百份文档批量入库与多用户并发问答。",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if settings.app_env == "dev" else ["http://localhost:3000"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
+
+app.include_router(auth.router)
+app.include_router(documents.router)
+app.include_router(chat.router)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    log.exception("未捕获异常 %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": f"服务器内部错误：{exc}"})
+
+
+@app.get("/health")
+async def health(request: Request) -> dict:
+    pool = request.app.state.pool
+    db_ok = await pool.fetchval("SELECT 1") == 1
+    return {"status": "ok", "db": db_ok, "search_backend": search_backend(), "score_fn": score_fn()}
+
+
+@app.get("/api/system/info")
+async def system_info() -> dict:
+    return {
+        "app": settings.app_name,
+        "env": settings.app_env,
+        "search_backend": search_backend(),
+        "score_fn": score_fn() or "ts_rank_cd",
+        "embedding": {
+            "provider": settings.embedding_provider,
+            "model": settings.embedding_model
+            if settings.embedding_provider == "openai"
+            else settings.local_embedding_model,
+            "dim": settings.embedding_dim,
+        },
+        "llm": {"model": settings.llm_model, "concurrency": settings.llm_concurrency},
+        "retrieval": {
+            "top_k_bm25": settings.top_k_bm25,
+            "top_k_vector": settings.top_k_vector,
+            "top_k_final": settings.top_k_final,
+            "rrf_k": settings.rrf_k,
+            "rerank": settings.rerank_enabled,
+        },
+        "chunk": {"size": settings.chunk_size, "overlap": settings.chunk_overlap},
+        "upload": {
+            "max_mb": settings.max_upload_mb,
+            "max_files": settings.max_files_per_request,
+            "extensions": sorted(ALLOWED_EXTENSIONS),
+        },
+    }

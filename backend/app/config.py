@@ -1,0 +1,84 @@
+"""全局配置（全部来自环境变量 / .env）。"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+
+    # ---- 基础 ----
+    app_name: str = "企业知识库 RAG"
+    app_env: Literal["dev", "prod"] = "dev"
+    secret_key: str = "change-me-please-use-a-long-random-string"
+    access_token_expire_minutes: int = 60 * 24 * 7
+    allow_register: bool = True
+
+    admin_email: str = "admin@example.com"
+    admin_password: str = "admin12345"
+
+    # ---- 存储 ----
+    database_url: str = "postgresql://rag:rag@localhost:5432/rag"
+    redis_url: str = "redis://localhost:6379/0"
+    data_dir: str = "./data"
+    upload_dir: str = ""
+    max_upload_mb: int = 50
+    max_files_per_request: int = 20
+
+    # ---- 向量 ----
+    embedding_provider: Literal["openai", "local"] = "openai"
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dim: int = 1024
+    embedding_batch_size: int = 32
+    embedding_concurrency: int = 4
+    local_embedding_model: str = "BAAI/bge-m3"
+    hf_endpoint: str = ""
+
+    # ---- 生成 ----
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = "deepseek-chat"
+    llm_temperature: float = 0.2
+    llm_max_tokens: int = 2048
+    llm_timeout: float = 120.0
+    llm_concurrency: int = 10
+
+    # ---- 检索 ----
+    chunk_size: int = 700
+    chunk_overlap: int = 120
+    top_k_bm25: int = 50
+    top_k_vector: int = 50
+    top_k_final: int = 6
+    rrf_k: int = 60
+    hnsw_ef_search: int = 100
+
+    rerank_base_url: str = ""
+    rerank_api_key: str = ""
+    rerank_model: str = ""
+    rerank_top_n: int = 30
+
+    @property
+    def uploads_path(self) -> str:
+        import os
+
+        base = self.upload_dir or os.path.join(self.data_dir, "uploads")
+        os.makedirs(base, exist_ok=True)
+        return base
+
+    @property
+    def rerank_enabled(self) -> bool:
+        return bool(self.rerank_base_url and self.rerank_api_key and self.rerank_model)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
+
+
+settings = get_settings()
