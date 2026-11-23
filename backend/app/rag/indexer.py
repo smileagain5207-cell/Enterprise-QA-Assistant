@@ -79,6 +79,7 @@ async def index_document(doc_id: uuid.UUID) -> None:
             settings.chunk_size,
             settings.chunk_overlap,
             parsed["page_count"],
+            parsed.get("pages") or [],
         )
         if not chunks:
             raise RuntimeError("切分结果为空（文档内容可能过短）")

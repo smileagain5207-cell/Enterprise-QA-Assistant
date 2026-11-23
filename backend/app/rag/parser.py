@@ -59,6 +59,17 @@ def _pdf_text(path: Path) -> tuple[str, int]:
     return "\n\n".join(parts), page_count
 
 
+def _pdf_pages(path: Path) -> tuple[list[str], int]:
+    """逐页抽取文本，返回 (每页文本列表, 页数)。用于把切片映射到真实页码。"""
+    import fitz  # PyMuPDF
+
+    pages: list[str] = []
+    with fitz.open(str(path)) as doc:
+        for page in doc:
+            pages.append(page.get_text("text") or "")
+        return pages, doc.page_count
+
+
 def _pdf_page_count(path: Path) -> int:
     try:
         import fitz
@@ -75,6 +86,7 @@ def _parse_sync(path_str: str) -> dict:
     text = ""
     parser = "markitdown"
     page_count = 0
+    pages: list[str] = []
 
     if ext in PLAIN_TEXT_EXT:
         text = _read_plain(path)
@@ -87,14 +99,20 @@ def _parse_sync(path_str: str) -> dict:
             text = ""
 
         if ext == ".pdf":
-            page_count = _pdf_page_count(path)
+            # 不管 markitdown 是否成功，都逐页抽一次：
+            # 切片要靠它映射到「真实页码」，而不是按字符比例猜页。
+            try:
+                pages, page_count = _pdf_pages(path)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("PyMuPDF 逐页抽取失败 %s: %s", path.name, exc)
+                pages, page_count = [], _pdf_page_count(path)
+
             if len(text.strip()) < 40:
-                # markitdown 抽不出内容（扫描件 / 复杂版面）时用 PyMuPDF 再试
-                try:
-                    text, page_count = _pdf_text(path)
-                    parser = "pymupdf"
-                except Exception as exc:  # noqa: BLE001
-                    raise ParseError(f"PDF 解析失败：{exc}") from exc
+                # markitdown 抽不出内容（扫描件 / 复杂版面）时用 PyMuPDF 结果
+                text = "\n\n".join(pages)
+                parser = "pymupdf"
+                if not text.strip():
+                    raise ParseError("未能从该 PDF 提取到文字（可能是扫描件，需要 OCR，本期暂不支持）")
 
     text = text.replace("\x00", "").strip()
     text = _strip_images(text)
@@ -104,7 +122,7 @@ def _parse_sync(path_str: str) -> dict:
             raise ParseError("未能从该 PDF 提取到文字（可能是扫描件，需要 OCR，本期暂不支持）")
         raise ParseError("未能从该文件提取到有效文字内容")
 
-    return {"text": text, "page_count": page_count, "parser": parser}
+    return {"text": text, "page_count": page_count, "parser": parser, "pages": pages}
 
 
 async def parse_file(path_str: str) -> dict:
