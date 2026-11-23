@@ -75,6 +75,16 @@ async def lifespan(app: FastAPI):
 
     await ensure_schema(pool)
     _check_security_config()
+    try:
+        from .migrate import run_migrations
+
+        applied = await run_migrations(pool)
+        if applied:
+            log.info("已应用数据库迁移：%s", ", ".join(applied))
+    except Exception as exc:  # noqa: BLE001
+        log.error("数据库迁移失败（服务继续启动，请人工介入）：%s", str(exc).splitlines()[0])
+        if settings.app_env == "prod":
+            raise
     await _seed_admin(pool)
 
     app.state.arq = await create_arq_pool(RedisSettings.from_dsn(settings.redis_url))

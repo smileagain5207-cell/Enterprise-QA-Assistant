@@ -135,3 +135,23 @@ CREATE TABLE IF NOT EXISTS llm_usage (
 
 CREATE INDEX IF NOT EXISTS llm_usage_created_idx ON llm_usage (created_at DESC);
 CREATE INDEX IF NOT EXISTS llm_usage_user_idx ON llm_usage (user_id, created_at DESC);
+
+-- ---------------- 检索日志 ----------------
+-- 与 migrations/0002_search_logs.sql 保持一致（全新库走这里，存量库走迁移）。
+-- 只记检索侧指标，不记问题原文（隐私）。
+CREATE TABLE IF NOT EXISTS search_logs (
+    id             bigserial PRIMARY KEY,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    user_id        uuid REFERENCES users(id) ON DELETE SET NULL,
+    conversation_id uuid REFERENCES conversations(id) ON DELETE SET NULL,
+    query_chars    int NOT NULL DEFAULT 0,
+    bm25_hits      int NOT NULL DEFAULT 0,
+    vector_hits    int NOT NULL DEFAULT 0,
+    fused_hits     int NOT NULL DEFAULT 0,
+    top_k_final    int NOT NULL DEFAULT 0,
+    duration_ms    int NOT NULL DEFAULT 0,
+    request_id     text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS search_logs_created_idx ON search_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS search_logs_conv_idx ON search_logs (conversation_id, created_at DESC);

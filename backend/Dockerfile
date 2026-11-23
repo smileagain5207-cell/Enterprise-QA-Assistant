@@ -21,6 +21,7 @@ RUN python -c "import tomllib; d = tomllib.load(open('pyproject.toml','rb')); op
 # RUN python -m pip install "fastembed>=0.3.0"
 
 COPY app ./app
+COPY migrations ./migrations
 
 RUN mkdir -p /data/uploads
 
