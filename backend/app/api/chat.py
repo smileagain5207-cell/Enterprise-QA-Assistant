@@ -15,6 +15,7 @@ from ..rag.generate import build_messages, no_context_answer, stream_answer
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
 from ..errors import public_message, request_id_of
+from ..audit import record as audit_record
 
 router = APIRouter(prefix="/api", tags=["chat"])
 log = logging.getLogger(__name__)
@@ -65,6 +66,11 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         "INSERT INTO messages (conversation_id, role, content) VALUES ($1, 'user', $2)",
         conversation_id,
         question,
+    )
+    # 审计：只记问题长度与会话，不记全文（知识库问答可能包含敏感内容）
+    await audit_record(
+        pool, action="chat", request=request, actor=user, target_type="conversation",
+        target_id=conversation_id, detail={"question_chars": len(question)},
     )
 
     async def event_stream() -> AsyncIterator[str]:

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from pydantic import BaseModel
 
 from ..acl import can_manage, visibility_sql
+from ..audit import record as audit_record
 from ..config import settings
 from ..errors import public_message, request_id_of
 from ..security import get_current_user
@@ -188,6 +189,12 @@ async def upload_documents(
             classification,
         )
         await arq.enqueue_job("process_document", str(doc_id), _job_id=f"doc:{doc_id}")
+        await audit_record(
+            pool, action="upload", request=request, actor=user, target_type="document",
+            target_id=doc_id,
+            detail={"filename": meta["filename"], "size_bytes": meta["size_bytes"],
+                    "classification": classification, "department": doc_department},
+        )
         results.append({"filename": meta["filename"], "ok": True, "doc_id": str(doc_id), "message": "已入队"})
 
     return {"results": results}
@@ -291,4 +298,8 @@ async def delete_document(doc_id: uuid.UUID, request: Request, user: dict = Depe
     # chunks 由外键 ON DELETE CASCADE 清理
     await pool.execute("DELETE FROM documents WHERE id = $1", doc_id)
     remove_stored_file(row["stored_path"])
+    await audit_record(
+        pool, action="delete", request=request, actor=user, target_type="document",
+        target_id=doc_id, detail={"filename": row["filename"]},
+    )
     return {"ok": True}

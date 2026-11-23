@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 
 from ..config import settings
+from ..audit import record as audit_record
 from ..passwords import password_problem
 from ..ratelimit import SlidingWindowLimiter
 from ..security import (
@@ -117,6 +118,11 @@ async def register(payload: RegisterIn, request: Request) -> TokenOut:
         hash_password(payload.password),
         role,
     )
+    await audit_record(
+        pool, action="register", request=request,
+        actor={"id": row["id"], "email": row["email"]},
+        target_type="user", target_id=row["id"], detail={"role": role},
+    )
     token = create_access_token(str(row["id"]), row["role"], row.get("token_version") or 0)
     return TokenOut(access_token=token, user=_user_out(row))
 
@@ -133,13 +139,26 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
     )
     if row is None or not verify_password(payload.password, row["password_hash"]):
         _login_limiter.hit(_rate_key(request, email))
+        await audit_record(
+            pool, action="login_failed", request=request,
+            actor={"email": email}, detail={"reason": "bad_credentials"}, ok=False,
+        )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "邮箱或密码错误")
     if not row["is_active"]:
         _login_limiter.hit(_rate_key(request, email))
+        await audit_record(
+            pool, action="login_failed", request=request,
+            actor={"id": row["id"], "email": email}, detail={"reason": "inactive"}, ok=False,
+        )
         raise HTTPException(status.HTTP_403_FORBIDDEN, "账号已被停用")
 
     # 登录成功清空计数，避免正常用户被前几次手误锁住
     _login_limiter.reset(_rate_key(request, email))
+    await audit_record(
+        pool, action="login", request=request,
+        actor={"id": row["id"], "email": row["email"]},
+        target_type="user", target_id=row["id"],
+    )
     token = create_access_token(str(row["id"]), row["role"], row["token_version"] or 0)
     return TokenOut(access_token=token, user=_user_out(row))
 
@@ -181,6 +200,10 @@ async def change_password(
         hash_password(payload.new_password),
     )
     token = create_access_token(str(new_row["id"]), new_row["role"], new_row["token_version"])
+    await audit_record(
+        pool, action="password_change", request=request, actor=user,
+        target_type="user", target_id=user["id"],
+    )
     return {
         "ok": True,
         "access_token": token,
@@ -194,6 +217,10 @@ async def logout(request: Request, user: dict = Depends(get_current_user)) -> di
     """登出：token_version+1，该用户所有已发出的 token 立即失效（全设备）。"""
     await request.app.state.pool.execute(
         "UPDATE users SET token_version = token_version + 1 WHERE id = $1", user["id"]
+    )
+    await audit_record(
+        request.app.state.pool, action="logout", request=request, actor=user,
+        target_type="user", target_id=user["id"],
     )
     return {"ok": True}
 
@@ -238,6 +265,11 @@ async def admin_create_user(
         hash_password(payload.password),
         payload.role,
         payload.department.strip() or "default",
+    )
+    await audit_record(
+        request.app.state.pool, action="user_create", request=request, actor=admin,
+        target_type="user", target_id=row["id"],
+        detail={"email": email, "role": payload.role, "department": row["department"]},
     )
     return {
         "id": str(row["id"]),

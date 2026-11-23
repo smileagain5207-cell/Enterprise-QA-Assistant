@@ -72,6 +72,28 @@ CREATE INDEX IF NOT EXISTS chunks_fts_idx ON chunks USING gin (to_tsvector('simp
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx ON chunks
     USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 100);
 
+-- ---------------- 审计日志 ----------------
+-- 记录“谁在什么时间对什么做了什么”（登录、上传、删除、问答等），
+-- 等保 / ISO 27001 要求的可追溯性基础。app 层写入，不靠触发器，
+-- 因为需要记录业务语义（action）与发起者（user_email）。
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id          bigserial PRIMARY KEY,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    actor_id    uuid REFERENCES users(id) ON DELETE SET NULL,
+    actor_email text NOT NULL DEFAULT '',
+    action      text NOT NULL,                  -- login / login_failed / logout / upload / delete / reindex / chat / user_create / password_change
+    target_type text NOT NULL DEFAULT '',       -- document | user | conversation | ''
+    target_id   text NOT NULL DEFAULT '',
+    detail      jsonb NOT NULL DEFAULT '{{}}'::jsonb,
+    ip          text NOT NULL DEFAULT '',
+    request_id  text NOT NULL DEFAULT '',
+    ok          boolean NOT NULL DEFAULT true
+);
+
+CREATE INDEX IF NOT EXISTS audit_logs_created_idx ON audit_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS audit_logs_actor_idx ON audit_logs (actor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS audit_logs_action_idx ON audit_logs (action, created_at DESC);
+
 -- ---------------- 会话 / 消息 ----------------
 CREATE TABLE IF NOT EXISTS conversations (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

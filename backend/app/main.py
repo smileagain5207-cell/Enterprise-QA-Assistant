@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import auth, chat, documents
+from .api import auth, audit, chat, documents
 from .config import settings
 from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
 from .errors import (
@@ -131,6 +131,7 @@ async def request_id_middleware(request: Request, call_next):
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(audit.router)
 
 
 @app.exception_handler(Exception)
