@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     llm_timeout: float = 120.0
     llm_concurrency: int = 10
 
+    # ---- LLM 计费（元 / 千 token，用于成本核算；填 0 则不估算金额）----
+    llm_price_prompt_per_1k: float = 0.0
+    llm_price_completion_per_1k: float = 0.0
+    llm_price_currency: str = "CNY"
+
     # ---- 检索 ----
     chunk_size: int = 700
     chunk_overlap: int = 120

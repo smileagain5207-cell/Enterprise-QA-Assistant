@@ -115,3 +115,23 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages (conversation_id, id);
+
+-- ---------------- LLM 用量 / 成本 ----------------
+-- 必须放在 conversations 之后：外键要引用已存在的表。
+-- 企业必须能按用户/时间算钱，否则无法定价与预算。
+CREATE TABLE IF NOT EXISTS llm_usage (
+    id                bigserial PRIMARY KEY,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    user_id           uuid REFERENCES users(id) ON DELETE SET NULL,
+    conversation_id   uuid REFERENCES conversations(id) ON DELETE SET NULL,
+    model             text NOT NULL DEFAULT '',
+    prompt_tokens     int NOT NULL DEFAULT 0,
+    completion_tokens int NOT NULL DEFAULT 0,
+    total_tokens      int NOT NULL DEFAULT 0,
+    cost              numeric(14, 6) NOT NULL DEFAULT 0,
+    currency          text NOT NULL DEFAULT 'CNY',
+    request_id        text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS llm_usage_created_idx ON llm_usage (created_at DESC);
+CREATE INDEX IF NOT EXISTS llm_usage_user_idx ON llm_usage (user_id, created_at DESC);

@@ -18,6 +18,7 @@ import httpx
 from ..config import settings
 from ..db import get_pool, score_fn, search_backend
 from ..acl import visibility_sql
+from ..metrics import SEARCH_TOTAL, SEARCH_LATENCY
 from .embedder import get_embedder
 
 log = logging.getLogger(__name__)
@@ -167,6 +168,9 @@ async def hybrid_search(query: str, top_k_final: int | None = None, user: dict |
         return []
 
     pool = get_pool()
+    import time
+
+    _t0 = time.perf_counter()
     vec_literal = _vec_literal(await get_embedder().embed_one(query))
 
     async with pool.acquire() as conn_bm, pool.acquire() as conn_vec:
@@ -188,7 +192,12 @@ async def hybrid_search(query: str, top_k_final: int | None = None, user: dict |
         vector_rows = vec_res
 
     if not bm25_rows and not vector_rows:
+        SEARCH_TOTAL.labels("empty").inc()
+        SEARCH_LATENCY.observe(time.perf_counter() - _t0)
         return []
+
+    SEARCH_TOTAL.labels("hit").inc()
+    SEARCH_LATENCY.observe(time.perf_counter() - _t0)
 
     fused = _rrf_fuse(bm25_rows, vector_rows, settings.rrf_k)
     candidates = fused[: max(settings.rerank_top_n, top_k_final)]

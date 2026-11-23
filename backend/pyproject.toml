@@ -19,12 +19,13 @@ dependencies = [
     "numpy>=1.26.0",
     "pymupdf>=1.24.0",
     "markitdown[pdf,docx,xlsx,pptx]>=0.1.0",
+    "prometheus-client>=0.20.0",
 ]
 
 [project.optional-dependencies]
 # 本地向量模型兜底（onnxruntime，CPU 可跑）
 local = ["fastembed>=0.3.0"]
-dev = ["ruff>=0.6.0"]
+dev = ["ruff>=0.6.0", "pytest>=8.0.0", "pytest-asyncio>=0.24.0"]
 
 [tool.uv]
 package = false

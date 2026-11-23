@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 
@@ -62,8 +62,15 @@ def build_messages(question: str, rows: list[dict], history: list[dict] | None =
     return messages
 
 
-async def stream_answer(messages: list[dict]) -> AsyncIterator[str]:
-    """流式产出回答文本片段。"""
+async def stream_answer(
+    messages: list[dict],
+    on_usage: "Callable[[dict], None] | None" = None,
+) -> AsyncIterator[str]:
+    """流式产出回答文本片段。
+
+    on_usage: 可选回调，收到 OpenAI 兼容接口的 usage 字段（需 stream_options.include_usage）。
+    上游不返回 usage 时不会调用（此时只统计字数，不估算 token）。
+    """
     if not settings.llm_base_url or not settings.llm_api_key:
         raise RuntimeError("未配置 LLM_BASE_URL / LLM_API_KEY")
 
@@ -73,6 +80,8 @@ async def stream_answer(messages: list[dict]) -> AsyncIterator[str]:
         "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens,
         "stream": True,
+        # 让 OpenAI 兼容接口在最后一个 chunk 返回 usage（DeepSeek/硅基流动均支持）
+        "stream_options": {"include_usage": True},
     }
     url = settings.llm_base_url.rstrip("/") + "/chat/completions"
     headers = {
@@ -99,6 +108,12 @@ async def stream_answer(messages: list[dict]) -> AsyncIterator[str]:
                     except json.JSONDecodeError:
                         continue
                     choices = chunk.get("choices") or []
+                    usage = chunk.get("usage")
+                    if usage and on_usage is not None:
+                        try:
+                            on_usage(usage)
+                        except Exception:  # noqa: BLE001
+                            log.warning("usage 回调失败，忽略", exc_info=True)
                     if not choices:
                         continue
                     delta = choices[0].get("delta") or {}

@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import auth, audit, chat, documents
+from .api import auth, audit, chat, documents, llm
 from .config import settings
 from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
 from .errors import (
@@ -21,6 +21,7 @@ from .errors import (
     request_id_of,
     set_request_id,
 )
+from . import metrics
 from .rag.embedder import warmup
 from .security import hash_password
 from .storage import ALLOWED_EXTENSIONS
@@ -119,12 +120,18 @@ async def request_id_middleware(request: Request, call_next):
     rid = request.headers.get(REQUEST_ID_HEADER) or new_request_id()
     request.state.request_id = rid
     set_request_id(rid)
-    try:
-        response = await call_next(request)
-    except Exception:
-        # 交给 exception_handler 处理，但先回写 request_id
-        raise
+    import time
+
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed = time.perf_counter() - started
     response.headers[REQUEST_ID_HEADER] = rid
+
+    # 指标：用路由模板做 label，避免 /api/documents/<uuid> 打爆时间序列
+    if not request.url.path.startswith("/metrics"):
+        route = metrics._route_label(request)
+        metrics.HTTP_REQUESTS.labels(request.method, route, str(response.status_code)).inc()
+        metrics.HTTP_LATENCY.labels(request.method, route).observe(elapsed)
     return response
 
 
@@ -132,6 +139,7 @@ app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(audit.router)
+app.include_router(llm.router)
 
 
 @app.exception_handler(Exception)
@@ -148,9 +156,63 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 @app.get("/health")
 async def health(request: Request) -> dict:
+    """依赖矩阵：db / redis / arq / embedding / llm 逐个探。
+
+    任何一项失败不影响接口本身返回（否则监控拿不到详情），但 status 会变成 degraded，
+    并带 HTTP 503，便于负载均衡摘流。
+    """
     pool = request.app.state.pool
-    db_ok = await pool.fetchval("SELECT 1") == 1
-    return {"status": "ok", "db": db_ok, "search_backend": search_backend(), "score_fn": score_fn()}
+    checks: dict[str, object] = {}
+
+    # 1) 数据库
+    try:
+        checks["db"] = await pool.fetchval("SELECT 1") == 1
+    except Exception:  # noqa: BLE001
+        checks["db"] = False
+
+    # 2) Redis / ARQ 队列
+    try:
+        arq = request.app.state.arq
+        await arq.ping()
+        checks["redis"] = True
+    except Exception:  # noqa: BLE001
+        checks["redis"] = False
+
+    # 3) 向量化配置（是否就绪）
+    try:
+        from .rag.embedder import get_embedder
+
+        get_embedder()
+        checks["embedding"] = True
+    except Exception:  # noqa: BLE001
+        checks["embedding"] = False
+
+    # 4) LLM 配置
+    checks["llm"] = bool(settings.llm_base_url and settings.llm_api_key)
+
+    # 5) 队列积压（能查则查，查不到不影响）
+    try:
+        queue_depth = await request.app.state.arq.zcard("arq:queue")
+        checks["queue_depth"] = int(queue_depth or 0)
+    except Exception:  # noqa: BLE001
+        checks["queue_depth"] = None
+
+    healthy = all(bool(checks[k]) for k in ("db", "redis", "embedding", "llm"))
+    payload = {
+        "status": "ok" if healthy else "degraded",
+        **checks,
+        "search_backend": search_backend(),
+        "score_fn": score_fn(),
+    }
+    if not healthy:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
+@app.get("/metrics")
+async def prometheus_metrics():
+    """Prometheus 抓取端（无需鉴权，建议在网关层限制来源）。"""
+    return metrics.render()
 
 
 @app.get("/api/system/info")

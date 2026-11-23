@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from ..rag.generate import build_messages, no_context_answer, stream_answer
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
+from ..config import settings
 from ..errors import public_message, request_id_of
+from ..metrics import LLM_TOKENS
 from ..audit import record as audit_record
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -77,6 +79,19 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         answer_parts: list[str] = []
         citations: list[dict] = []
         errored = False
+        usage_seen: dict = {}
+
+        def _on_usage(u: dict) -> None:
+            usage_seen.update(u or {})
+
+        def _cost_of(u: dict) -> float:
+            pt = int(u.get("prompt_tokens") or 0)
+            ct = int(u.get("completion_tokens") or 0)
+            return round(
+                pt / 1000 * settings.llm_price_prompt_per_1k
+                + ct / 1000 * settings.llm_price_completion_per_1k,
+                6,
+            )
         try:
             yield _sse("meta", {"conversation_id": str(conversation_id)})
 
@@ -90,7 +105,7 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 yield _sse("token", {"t": text})
             else:
                 messages = build_messages(question, rows, history)
-                async for piece in stream_answer(messages):
+                async for piece in stream_answer(messages, on_usage=_on_usage):
                     answer_parts.append(piece)
                     yield _sse("token", {"t": piece})
 
@@ -104,6 +119,24 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
             yield _sse("error", {"message": public_message(exc), "request_id": rid})
         finally:
             answer = "".join(answer_parts).strip()
+            # 用量落库（无论成败，只要拿到了 usage 就记；失败也消耗了上游额度）
+            if usage_seen:
+                try:
+                    pt = int(usage_seen.get("prompt_tokens") or 0)
+                    ct = int(usage_seen.get("completion_tokens") or 0)
+                    total = int(usage_seen.get("total_tokens") or (pt + ct))
+                    cost = _cost_of(usage_seen)
+                    await pool.execute(
+                        "INSERT INTO llm_usage (user_id, conversation_id, model, prompt_tokens, "
+                        "completion_tokens, total_tokens, cost, currency, request_id) "
+                        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                        user["id"], conversation_id, settings.llm_model, pt, ct, total, cost,
+                        settings.llm_price_currency, request_id_of(request),
+                    )
+                    LLM_TOKENS.labels("prompt").inc(pt)
+                    LLM_TOKENS.labels("completion").inc(ct)
+                except Exception:  # noqa: BLE001
+                    log.warning("LLM 用量落库失败", exc_info=True)
             if answer:
                 try:
                     await pool.execute(
