@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash text NOT NULL,
     role          text NOT NULL DEFAULT 'user',   -- user | admin
     department    text NOT NULL DEFAULT 'default', -- 所属部门，用于文档 ACL
+    token_version int NOT NULL DEFAULT 0,          -- 递增即失效该用户所有旧 token
     is_active     boolean NOT NULL DEFAULT true,
     created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -49,6 +50,7 @@ CREATE INDEX IF NOT EXISTS documents_status_idx ON documents (status);
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 'default';
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS classification int NOT NULL DEFAULT 1;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 'default';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS documents_dept_cls_idx ON documents (department, classification);
 
 -- ---------------- 切片 ----------------

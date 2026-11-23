@@ -150,7 +150,13 @@ export default function Workspace({ user, onLogout }: Props) {
             <div>加载统计…</div>
           )}
           <button
-            onClick={() => {
+            onClick={async () => {
+              // 先通知服务端登出（token_version+1 使所有旧 token 失效），失败也不阻断本地退出
+              try {
+                await api.logout();
+              } catch {
+                /* 忽略：网络异常时仍然本地退出 */
+              }
               setToken(null);
               onLogout();
             }}

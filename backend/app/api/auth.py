@@ -76,13 +76,13 @@ async def register(payload: RegisterIn, request: Request) -> TokenOut:
     role = "admin" if user_count == 0 else "user"
     row = await pool.fetchrow(
         "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1, $2, $3, $4) "
-        "RETURNING id, email, display_name, role",
+        "RETURNING id, email, display_name, role, department, token_version",
         email,
         payload.display_name.strip(),
         hash_password(payload.password),
         role,
     )
-    token = create_access_token(str(row["id"]), row["role"])
+    token = create_access_token(str(row["id"]), row["role"], row.get("token_version") or 0)
     return TokenOut(access_token=token, user=_user_out(row))
 
 
@@ -91,7 +91,8 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
     email = payload.email.strip().lower()
     pool = request.app.state.pool
     row = await pool.fetchrow(
-        "SELECT id, email, display_name, role, password_hash, is_active FROM users WHERE lower(email) = $1",
+        "SELECT id, email, display_name, role, password_hash, is_active, department, token_version "
+        "FROM users WHERE lower(email) = $1",
         email,
     )
     if row is None or not verify_password(payload.password, row["password_hash"]):
@@ -99,7 +100,7 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
     if not row["is_active"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "账号已被停用")
 
-    token = create_access_token(str(row["id"]), row["role"])
+    token = create_access_token(str(row["id"]), row["role"], row["token_version"] or 0)
     return TokenOut(access_token=token, user=_user_out(row))
 
 
@@ -125,16 +126,33 @@ async def change_password(
 ) -> dict:
     """登录用户修改自己的密码（需验证旧密码）。
 
-    注意：暂不吊销旧 token（JWT 无状态，需 token_version 字段，留到 Step 04 一并实现）。
+    改密后 token_version+1：该用户所有旧 token（含当前这个）立即失效，
+    返回的新 token 需要前端替换，否则下一次请求就会 401。
     """
     pool = request.app.state.pool
     row = await pool.fetchrow("SELECT password_hash FROM users WHERE id = $1", user["id"])
     if row is None or not verify_password(payload.old_password, row["password_hash"]):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "旧密码不正确")
-    await pool.execute(
-        "UPDATE users SET password_hash = $2 WHERE id = $1",
+    new_row = await pool.fetchrow(
+        "UPDATE users SET password_hash = $2, token_version = token_version + 1 "
+        "WHERE id = $1 RETURNING id, email, display_name, role, department, token_version",
         user["id"],
         hash_password(payload.new_password),
+    )
+    token = create_access_token(str(new_row["id"]), new_row["role"], new_row["token_version"])
+    return {
+        "ok": True,
+        "access_token": token,
+        "token_type": "bearer",
+        "user": _user_out(new_row).model_dump(mode="json"),
+    }
+
+
+@router.post("/logout")
+async def logout(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """登出：token_version+1，该用户所有已发出的 token 立即失效（全设备）。"""
+    await request.app.state.pool.execute(
+        "UPDATE users SET token_version = token_version + 1 WHERE id = $1", user["id"]
     )
     return {"ok": True}
 

@@ -127,6 +127,14 @@ export const api = {
 
   me: () => request<User>("/api/auth/me"),
 
+  changePassword: (old_password: string, new_password: string) =>
+    request<{ ok: boolean; access_token: string; user: User }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ old_password, new_password }),
+    }),
+
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+
   listDocuments: (keyword = "") =>
     request<Doc[]>(`/api/documents${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ""}`),
 
