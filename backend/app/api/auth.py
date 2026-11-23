@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 
 from ..config import settings
+from ..passwords import password_problem
+from ..ratelimit import SlidingWindowLimiter
 from ..security import (
     create_access_token,
     get_current_user,
@@ -21,10 +23,43 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+# 登录爆破防护：按“IP+邮箱”计数。单进程内存计数（api 只有 1 个 worker）。
+_login_limiter = SlidingWindowLimiter(settings.login_max_attempts, settings.login_window_seconds)
+
+
+def _client_ip(request: Request) -> str:
+    """取真实客户端 IP。
+
+    注意：docker-compose 里 uvicorn 带 --proxy-headers，
+    所以反向代理场景下 request.client.host 已经是真实 IP。
+    """
+    return request.client.host if request.client else "unknown"
+
+
+def _rate_key(request: Request, email: str) -> str:
+    return f"{_client_ip(request)}|{email.strip().lower()}"
+
+
+def _ensure_not_blocked(request: Request, email: str) -> None:
+    key = _rate_key(request, email)
+    wait = _login_limiter.retry_after(key)
+    if wait > 0:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"失败次数过多，请 {wait} 秒后再试",
+            headers={"Retry-After": str(wait)},
+        )
+
+
+def _check_password_strength(password: str, email: str = "") -> None:
+    problem = password_problem(password, settings.password_min_length, email)
+    if problem:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, problem)
+
 
 class RegisterIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     display_name: str = Field(default="", max_length=60)
 
 
@@ -72,7 +107,7 @@ async def register(payload: RegisterIn, request: Request) -> TokenOut:
     if exists:
         raise HTTPException(status.HTTP_409_CONFLICT, "该邮箱已注册")
 
-    # 第一个注册用户自动成为管理员
+    _check_password_strength(payload.password, email)
     role = "admin" if user_count == 0 else "user"
     row = await pool.fetchrow(
         "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1, $2, $3, $4) "
@@ -89,6 +124,7 @@ async def register(payload: RegisterIn, request: Request) -> TokenOut:
 @router.post("/login", response_model=TokenOut)
 async def login(payload: LoginIn, request: Request) -> TokenOut:
     email = payload.email.strip().lower()
+    _ensure_not_blocked(request, email)
     pool = request.app.state.pool
     row = await pool.fetchrow(
         "SELECT id, email, display_name, role, password_hash, is_active, department, token_version "
@@ -96,10 +132,14 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
         email,
     )
     if row is None or not verify_password(payload.password, row["password_hash"]):
+        _login_limiter.hit(_rate_key(request, email))
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "邮箱或密码错误")
     if not row["is_active"]:
+        _login_limiter.hit(_rate_key(request, email))
         raise HTTPException(status.HTTP_403_FORBIDDEN, "账号已被停用")
 
+    # 登录成功清空计数，避免正常用户被前几次手误锁住
+    _login_limiter.reset(_rate_key(request, email))
     token = create_access_token(str(row["id"]), row["role"], row["token_version"] or 0)
     return TokenOut(access_token=token, user=_user_out(row))
 
@@ -117,7 +157,7 @@ async def me(user: dict = Depends(get_current_user)) -> UserOut:
 
 class ChangePasswordIn(BaseModel):
     old_password: str
-    new_password: str = Field(min_length=6, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 @router.post("/change-password")
@@ -133,6 +173,7 @@ async def change_password(
     row = await pool.fetchrow("SELECT password_hash FROM users WHERE id = $1", user["id"])
     if row is None or not verify_password(payload.old_password, row["password_hash"]):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "旧密码不正确")
+    _check_password_strength(payload.new_password, user["email"])
     new_row = await pool.fetchrow(
         "UPDATE users SET password_hash = $2, token_version = token_version + 1 "
         "WHERE id = $1 RETURNING id, email, display_name, role, department, token_version",
@@ -168,7 +209,7 @@ class UserPatchIn(BaseModel):
 
 class AdminCreateUserIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     display_name: str = Field(default="", max_length=60)
     department: str = Field(default="default", max_length=60)
     role: str = "user"
@@ -188,6 +229,7 @@ async def admin_create_user(
     exists = await pool.fetchval("SELECT 1 FROM users WHERE lower(email) = $1", email)
     if exists:
         raise HTTPException(status.HTTP_409_CONFLICT, "该邮箱已注册")
+    _check_password_strength(payload.password, email)
     row = await pool.fetchrow(
         "INSERT INTO users (email, display_name, password_hash, role, department) "
         "VALUES ($1, $2, $3, $4, $5) RETURNING id, email, display_name, role, department",

@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24 * 7
     allow_register: bool = False
 
+    # ---- 登录限流 / 密码策略 ----
+    login_max_attempts: int = 5          # 窗口内最多失败次数
+    login_window_seconds: int = 300      # 窗口长度（秒）
+    password_min_length: int = 8
+
     admin_email: str = "admin@example.com"
     admin_password: str = "admin12345"
 
