@@ -131,13 +131,16 @@ async def index_document(doc_id: uuid.UUID) -> None:
         log.info("文档入库完成：%s（%d 片）", doc["filename"], total)
 
     except Exception as exc:  # noqa: BLE001
-        message = str(exc) or exc.__class__.__name__
+        # 完整异常（可能含上游 API 返回体、URL、内网地址）只进日志；
+        # 落库的 error 只保留异常类型，供上传者/管理员排查时对日志
+        kind = exc.__class__.__name__
+        message = str(exc) or kind
         log.exception("文档处理失败 %s：%s", doc["filename"], message)
         await _set_progress(
             doc_id,
             status="failed",
             stage="失败",
             progress=0,
-            error=message[:1000],
+            error=f"处理失败（{kind}），请查看服务日志或联系管理员",
             attempts=int(doc["attempts"]) + 1,
         )

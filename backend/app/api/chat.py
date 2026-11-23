@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..rag.generate import build_messages, no_context_answer, stream_answer
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
+from ..errors import public_message, request_id_of
 
 router = APIRouter(prefix="/api", tags=["chat"])
 log = logging.getLogger(__name__)
@@ -91,8 +92,10 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
 
         except Exception as exc:  # noqa: BLE001
             errored = True
-            log.exception("问答失败：%s", exc)
-            yield _sse("error", {"message": str(exc)})
+            rid = request_id_of(request)
+            # 完整异常只进日志；SSE 里只发固定文案 + 请求编号
+            log.exception("[%s] 问答失败", rid)
+            yield _sse("error", {"message": public_message(exc), "request_id": rid})
         finally:
             answer = "".join(answer_parts).strip()
             if answer:

@@ -14,6 +14,13 @@ from fastapi.responses import JSONResponse
 from .api import auth, chat, documents
 from .config import settings
 from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
+from .errors import (
+    REQUEST_ID_HEADER,
+    new_request_id,
+    public_message,
+    request_id_of,
+    set_request_id,
+)
 from .rag.embedder import warmup
 from .security import hash_password
 from .storage import ALLOWED_EXTENSIONS
@@ -104,6 +111,22 @@ app.add_middleware(
     expose_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    """给每个请求分配 request_id：回写响应头，并注入日志上下文，便于用户报编号定位。"""
+    rid = request.headers.get(REQUEST_ID_HEADER) or new_request_id()
+    request.state.request_id = rid
+    set_request_id(rid)
+    try:
+        response = await call_next(request)
+    except Exception:
+        # 交给 exception_handler 处理，但先回写 request_id
+        raise
+    response.headers[REQUEST_ID_HEADER] = rid
+    return response
+
+
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
@@ -111,8 +134,14 @@ app.include_router(chat.router)
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    log.exception("未捕获异常 %s %s", request.method, request.url.path)
-    return JSONResponse(status_code=500, content={"detail": f"服务器内部错误：{exc}"})
+    # 完整堆栈只进日志；响应体里永不出现 str(exc)
+    rid = request_id_of(request)
+    log.exception("[%s] 未捕获异常 %s %s", rid, request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": public_message(exc), "request_id": rid},
+        headers={REQUEST_ID_HEADER: rid},
+    )
 
 
 @app.get("/health")

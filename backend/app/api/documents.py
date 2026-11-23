@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -10,10 +11,12 @@ from pydantic import BaseModel
 
 from ..acl import can_manage, visibility_sql
 from ..config import settings
+from ..errors import public_message, request_id_of
 from ..security import get_current_user
 from ..storage import ALLOWED_EXTENSIONS, UploadError, remove_stored_file, save_upload
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+log = logging.getLogger(__name__)
 
 
 def _is_admin(user: dict) -> bool:
@@ -62,7 +65,8 @@ class DocumentOut(BaseModel):
             status=row["status"],
             stage=row["stage"],
             progress=row["progress"],
-            error=row["error"],
+            # error 可能含上游/内部细节：仅上传者与管理员可见
+            error=row["error"] if (user and can_manage(row, user)) else None,
             page_count=row["page_count"],
             char_count=row["char_count"],
             chunk_count=row["chunk_count"],
@@ -135,7 +139,12 @@ async def upload_documents(
             results.append({"filename": upload.filename, "ok": False, "message": str(exc)})
             continue
         except Exception as exc:  # noqa: BLE001
-            results.append({"filename": upload.filename, "ok": False, "message": f"保存失败：{exc}"})
+            # 内部异常（磁盘/OS 错误，可能含路径）只进日志，不外发
+            rid = request_id_of(request)
+            log.exception("[%s] 上传保存失败", rid)
+            results.append(
+                {"filename": upload.filename, "ok": False, "message": public_message(exc), "request_id": rid}
+            )
             continue
 
         # 相同内容已成功入库且对当前用户可见 → 跳过并复用
