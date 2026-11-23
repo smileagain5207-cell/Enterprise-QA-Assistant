@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     display_name  text NOT NULL DEFAULT '',
     password_hash text NOT NULL,
     role          text NOT NULL DEFAULT 'user',   -- user | admin
+    department    text NOT NULL DEFAULT 'default', -- 所属部门，用于文档 ACL
     is_active     boolean NOT NULL DEFAULT true,
     created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -34,6 +35,8 @@ CREATE TABLE IF NOT EXISTS documents (
     chunk_count  int  NOT NULL DEFAULT 0,
     parser       text,
     uploaded_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+    department   text NOT NULL DEFAULT 'default',  -- 文档所属部门
+    classification int NOT NULL DEFAULT 1,          -- 1公开 2本部门 3仅上传者
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
@@ -41,6 +44,12 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE INDEX IF NOT EXISTS documents_created_idx ON documents (created_at DESC);
 CREATE INDEX IF NOT EXISTS documents_sha_idx ON documents (sha256);
 CREATE INDEX IF NOT EXISTS documents_status_idx ON documents (status);
+
+-- 幂等升级：老库补 department / classification 列（新库已由上面的 CREATE TABLE 带上）
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 'default';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS classification int NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 'default';
+CREATE INDEX IF NOT EXISTS documents_dept_cls_idx ON documents (department, classification);
 
 -- ---------------- 切片 ----------------
 CREATE TABLE IF NOT EXISTS chunks (

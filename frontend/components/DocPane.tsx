@@ -27,9 +27,16 @@ const STATUS_STYLE: Record<Doc["status"], string> = {
 
 const ACTIVE_STATUSES: Doc["status"][] = ["queued", "parsing", "chunking", "embedding"];
 
+const CLASSIFICATION_LABEL: Record<number, string> = {
+  1: "全公司",
+  2: "本部门",
+  3: "仅自己",
+};
+
 export default function DocPane({ onChanged }: Props) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [keyword, setKeyword] = useState("");
+  const [classification, setClassification] = useState(1);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -73,7 +80,7 @@ export default function DocPane({ onChanged }: Props) {
     setUploading(true);
     setNotice(null);
     try {
-      const res = await api.uploadFiles(list);
+      const res = await api.uploadFiles(list, { classification });
       const okCount = res.results.filter((r) => r.ok && !r.duplicate).length;
       const dupCount = res.results.filter((r) => r.duplicate).length;
       const fail = res.results.filter((r) => !r.ok);
@@ -122,6 +129,16 @@ export default function DocPane({ onChanged }: Props) {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <select
+              className="input w-28"
+              value={classification}
+              onChange={(e) => setClassification(Number(e.target.value))}
+              title="可见范围"
+            >
+              <option value={1}>全公司</option>
+              <option value={2}>本部门</option>
+              <option value={3}>仅自己</option>
+            </select>
             <input
               className="input w-52"
               placeholder="搜索文件名"
@@ -206,6 +223,8 @@ export default function DocPane({ onChanged }: Props) {
                       {doc.filename}
                     </div>
                     <div className="mt-0.5 text-xs text-ink-400">
+                      {CLASSIFICATION_LABEL[doc.classification ?? 1] ?? "全公司"} · {" "}
+                      {doc.department && doc.department !== "default" ? `${doc.department} · ` : ""}
                       {doc.parser ? `${doc.parser} · ` : ""}
                       {new Date(doc.created_at).toLocaleString("zh-CN", { hour12: false })}
                     </div>
@@ -229,12 +248,16 @@ export default function DocPane({ onChanged }: Props) {
                   <td className="hidden px-3 py-2.5 text-ink-600 sm:table-cell">{formatBytes(doc.size_bytes)}</td>
                   <td className="hidden px-3 py-2.5 text-ink-600 sm:table-cell">{doc.chunk_count || "-"}</td>
                   <td className="px-4 py-2.5 text-right">
-                    <button className="mr-1 text-xs text-ink-500 hover:text-ink-900" onClick={() => reindex(doc)}>
-                      重建
-                    </button>
-                    <button className="text-xs text-red-500 hover:text-red-700" onClick={() => remove(doc)}>
-                      删除
-                    </button>
+                    {doc.can_manage && (
+                      <>
+                        <button className="mr-1 text-xs text-ink-500 hover:text-ink-900" onClick={() => reindex(doc)}>
+                          重建
+                        </button>
+                        <button className="text-xs text-red-500 hover:text-red-700" onClick={() => remove(doc)}>
+                          删除
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

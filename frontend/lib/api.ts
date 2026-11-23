@@ -6,6 +6,7 @@ export type User = {
   email: string;
   display_name: string;
   role: string;
+  department?: string;
 };
 
 export type Doc = {
@@ -21,6 +22,10 @@ export type Doc = {
   char_count: number;
   chunk_count: number;
   parser: string | null;
+  department?: string;
+  classification?: number;
+  uploader?: string;
+  can_manage?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -125,9 +130,11 @@ export const api = {
   listDocuments: (keyword = "") =>
     request<Doc[]>(`/api/documents${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ""}`),
 
-  uploadFiles: (files: File[]) => {
+  uploadFiles: (files: File[], opts?: { classification?: number; department?: string }) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f, f.name));
+    if (opts?.classification != null) form.append("classification", String(opts.classification));
+    if (opts?.department) form.append("department", opts.department);
     return request<{ results: { filename: string; ok: boolean; duplicate?: boolean; doc_id?: string; message: string }[] }>(
       "/api/documents",
       { method: "POST", body: form },

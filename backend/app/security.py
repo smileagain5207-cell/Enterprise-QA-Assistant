@@ -62,7 +62,7 @@ async def get_current_user(request: Request) -> dict:
     payload = decode_token(token)
     pool: asyncpg.Pool = request.app.state.pool
     row = await pool.fetchrow(
-        "SELECT id, email, display_name, role, is_active FROM users WHERE id = $1",
+        "SELECT id, email, display_name, role, is_active, department FROM users WHERE id = $1",
         uuid.UUID(payload["sub"]),
     )
     if row is None or not row["is_active"]:

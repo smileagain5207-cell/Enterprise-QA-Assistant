@@ -17,6 +17,7 @@ import httpx
 
 from ..config import settings
 from ..db import get_pool, score_fn, search_backend
+from ..acl import visibility_sql
 from .embedder import get_embedder
 
 log = logging.getLogger(__name__)
@@ -40,21 +41,40 @@ def _vec_literal(vec: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
 
 
-_SELECT_COLS = "id, doc_id, seq, heading, content, page_from, page_to"
+_SELECT_COLS = "c.id, c.doc_id, c.seq, c.heading, c.content, c.page_from, c.page_to"
 
 
-async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int) -> list[dict]:
+def _acl_args(user: dict | None) -> list:
+    """ACL 参数：管理员标志、用户 id、所属部门。"""
+    if not user:
+        return [False, "00000000-0000-0000-0000-000000000000", ""]
+    return [
+        user.get("role") == "admin",
+        user["id"],
+        user.get("department") or "default",
+    ]
+
+
+def _acl_cond(start: int) -> str:
+    """返回占位符从 start 开始的可见性条件（引用 documents 别名 d）。"""
+    return visibility_sql(f"${start}", f"${start+1}", f"${start+2}", prefix="d")
+
+
+async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int, user: dict | None) -> list[dict]:
+    acl_args = _acl_args(user)
     if search_backend() == "pg_search":
         # 关键：索引侧用 pdb.jieba 分词，检索侧也必须传「已分词」的串。
         # 否则整句中文会被当成一个 token，命中数为 0（关键词那一路等于废掉）。
         cleaned = _sanitize_query(segment(query))
         if cleaned:
             sql = (
-                f"SELECT {_SELECT_COLS}, {score_fn()}(id) AS score FROM chunks "
-                "WHERE content @@@ $1 ORDER BY score DESC LIMIT $2"
+                f"SELECT {_SELECT_COLS}, {score_fn()}(c.id) AS score FROM chunks c "
+                "JOIN documents d ON d.id = c.doc_id "
+                f"WHERE c.content @@@ $1 AND {_acl_cond(2)} "
+                "ORDER BY score DESC LIMIT $5"
             )
             try:
-                rows = await conn.fetch(sql, cleaned, limit)
+                rows = await conn.fetch(sql, cleaned, *acl_args, limit)
                 return [dict(r) for r in rows]
             except Exception as exc:  # noqa: BLE001
                 log.warning("pg_search 查询失败，本次回退 tsvector：%s", str(exc).splitlines()[0])
@@ -64,21 +84,24 @@ async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int) -> list
         return []
     sql = (
         f"SELECT {_SELECT_COLS}, "
-        "ts_rank_cd(to_tsvector('simple', content_seg), plainto_tsquery('simple', $1)) AS score "
-        "FROM chunks "
-        "WHERE to_tsvector('simple', content_seg) @@ plainto_tsquery('simple', $1) "
-        "ORDER BY score DESC LIMIT $2"
+        "ts_rank_cd(to_tsvector('simple', c.content_seg), plainto_tsquery('simple', $1)) AS score "
+        "FROM chunks c JOIN documents d ON d.id = c.doc_id "
+        f"WHERE to_tsvector('simple', c.content_seg) @@ plainto_tsquery('simple', $1) AND {_acl_cond(2)} "
+        "ORDER BY score DESC LIMIT $5"
     )
-    rows = await conn.fetch(sql, seg, limit)
+    rows = await conn.fetch(sql, seg, *acl_args, limit)
     return [dict(r) for r in rows]
 
 
-async def _vector_search(conn: asyncpg.Connection, vec_literal: str, limit: int) -> list[dict]:
+async def _vector_search(conn: asyncpg.Connection, vec_literal: str, limit: int, user: dict | None) -> list[dict]:
+    acl_args = _acl_args(user)
     sql = (
-        f"SELECT {_SELECT_COLS}, 1 - (embedding <=> $1::vector) AS score FROM chunks "
-        "ORDER BY embedding <=> $1::vector LIMIT $2"
+        f"SELECT {_SELECT_COLS}, 1 - (c.embedding <=> $1::vector) AS score FROM chunks c "
+        "JOIN documents d ON d.id = c.doc_id "
+        f"WHERE {_acl_cond(2)} "
+        "ORDER BY c.embedding <=> $1::vector LIMIT $5"
     )
-    rows = await conn.fetch(sql, vec_literal, limit)
+    rows = await conn.fetch(sql, vec_literal, *acl_args, limit)
     return [dict(r) for r in rows]
 
 
@@ -134,8 +157,10 @@ async def _rerank(query: str, candidates: list[dict], top_n: int) -> list[dict]:
         return candidates
 
 
-async def hybrid_search(query: str, top_k_final: int | None = None) -> list[dict]:
-    """返回融合后的切片列表（含文件名、命中来源、分数）。"""
+async def hybrid_search(query: str, top_k_final: int | None = None, user: dict | None = None) -> list[dict]:
+    """返回融合后的切片列表（含文件名、命中来源、分数）。user 为空时 fail-closed 返回空。"""
+    if user is None:
+        return []
     top_k_final = top_k_final or settings.top_k_final
     query = (query or "").strip()
     if not query:
@@ -146,8 +171,8 @@ async def hybrid_search(query: str, top_k_final: int | None = None) -> list[dict
 
     async with pool.acquire() as conn_bm, pool.acquire() as conn_vec:
         bm_res, vec_res = await asyncio.gather(
-            _bm25_search(conn_bm, query, settings.top_k_bm25),
-            _vector_search(conn_vec, vec_literal, settings.top_k_vector),
+            _bm25_search(conn_bm, query, settings.top_k_bm25, user),
+            _vector_search(conn_vec, vec_literal, settings.top_k_vector, user),
             return_exceptions=True,
         )
 
@@ -170,11 +195,15 @@ async def hybrid_search(query: str, top_k_final: int | None = None) -> list[dict
     candidates = await _rerank(query, candidates, top_k_final)
     candidates = candidates[:top_k_final]
 
-    # 补上文件名，便于展示引用
+    # 补上文件名，便于展示引用（同样受 ACL 限制，防御性）
+    acl_args = _acl_args(user)
     async with pool.acquire() as conn:
         doc_ids = list({row["doc_id"] for row in candidates})
         docs = await conn.fetch(
-            "SELECT id, filename, ext FROM documents WHERE id = ANY($1::uuid[])", doc_ids
+            f"SELECT d.id, d.filename, d.ext FROM documents d "
+            f"WHERE d.id = ANY($1::uuid[]) AND {_acl_cond(2)}",
+            doc_ids,
+            *acl_args,
         )
     doc_map = {d["id"]: d for d in docs}
 

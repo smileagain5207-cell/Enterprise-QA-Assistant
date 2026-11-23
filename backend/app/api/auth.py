@@ -38,6 +38,7 @@ class UserOut(BaseModel):
     email: str
     display_name: str
     role: str
+    department: str = "default"
 
 
 class TokenOut(BaseModel):
@@ -48,7 +49,11 @@ class TokenOut(BaseModel):
 
 def _user_out(row) -> UserOut:
     return UserOut(
-        id=row["id"], email=row["email"], display_name=row["display_name"] or row["email"].split("@")[0], role=row["role"]
+        id=row["id"],
+        email=row["email"],
+        display_name=row["display_name"] or row["email"].split("@")[0],
+        role=row["role"],
+        department=row.get("department") or "default",
     )
 
 
@@ -100,7 +105,13 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
 
 @router.get("/me", response_model=UserOut)
 async def me(user: dict = Depends(get_current_user)) -> UserOut:
-    return UserOut(id=user["id"], email=user["email"], display_name=user["display_name"] or user["email"], role=user["role"])
+    return UserOut(
+        id=user["id"],
+        email=user["email"],
+        display_name=user["display_name"] or user["email"],
+        role=user["role"],
+        department=user.get("department") or "default",
+    )
 
 
 # ---------------------------- 管理员 ----------------------------
@@ -109,12 +120,13 @@ async def me(user: dict = Depends(get_current_user)) -> UserOut:
 class UserPatchIn(BaseModel):
     role: str | None = None
     is_active: bool | None = None
+    department: str | None = None
 
 
 @router.get("/users")
 async def list_users(request: Request, admin: dict = Depends(require_admin)) -> list[dict]:
     rows = await request.app.state.pool.fetch(
-        "SELECT id, email, display_name, role, is_active, created_at FROM users ORDER BY created_at"
+        "SELECT id, email, display_name, role, is_active, department, created_at FROM users ORDER BY created_at"
     )
     return [
         {
@@ -123,6 +135,7 @@ async def list_users(request: Request, admin: dict = Depends(require_admin)) -> 
             "display_name": r["display_name"],
             "role": r["role"],
             "is_active": r["is_active"],
+            "department": r["department"] or "default",
             "created_at": r["created_at"].isoformat(),
         }
         for r in rows
@@ -134,11 +147,13 @@ async def patch_user(user_id: uuid.UUID, payload: UserPatchIn, request: Request,
     if payload.role is not None and payload.role not in ("user", "admin"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "角色只能是 user 或 admin")
     row = await request.app.state.pool.fetchrow(
-        "UPDATE users SET role = COALESCE($2, role), is_active = COALESCE($3, is_active) "
-        "WHERE id = $1 RETURNING id, email, role, is_active",
+        "UPDATE users SET role = COALESCE($2, role), is_active = COALESCE($3, is_active), "
+        "department = COALESCE($4, department) "
+        "WHERE id = $1 RETURNING id, email, role, is_active, department",
         user_id,
         payload.role,
         payload.is_active,
+        payload.department,
     )
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "用户不存在")
@@ -147,4 +162,5 @@ async def patch_user(user_id: uuid.UUID, payload: UserPatchIn, request: Request,
         "email": row["email"],
         "role": row["role"],
         "is_active": row["is_active"],
+        "department": row["department"] or "default",
     }

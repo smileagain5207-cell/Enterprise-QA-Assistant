@@ -73,7 +73,7 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         try:
             yield _sse("meta", {"conversation_id": str(conversation_id)})
 
-            rows = await hybrid_search(question, payload.top_k)
+            rows = await hybrid_search(question, payload.top_k, user=user)
             citations = build_citations(rows)
             yield _sse("citations", {"items": citations})
 
@@ -179,17 +179,22 @@ async def delete_conversation(
 
 @router.get("/stats")
 async def stats(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    from ..acl import visibility_sql
     from ..config import settings
     from ..db import score_fn, search_backend
 
     pool = request.app.state.pool
+    is_admin = user.get("role") == "admin"
+    acl_args = [is_admin, user["id"], user.get("department") or "default"]
+    # stats 同样按 ACL 统计，避免普通用户看到全库规模
     row = await pool.fetchrow(
-        "SELECT count(*) AS docs, coalesce(sum(chunk_count), 0)::bigint AS chunks, "
+        f"SELECT count(*) AS docs, coalesce(sum(chunk_count), 0)::bigint AS chunks, "
         "coalesce(sum(char_count), 0)::bigint AS chars, coalesce(sum(size_bytes), 0)::bigint AS bytes, "
         "count(*) FILTER (WHERE status = 'ready') AS ready, "
         "count(*) FILTER (WHERE status = 'failed') AS failed, "
         "count(*) FILTER (WHERE status NOT IN ('ready', 'failed')) AS pending "
-        "FROM documents"
+        f"FROM documents d WHERE {visibility_sql()}",
+        *acl_args,
     )
     users = await pool.fetchval("SELECT count(*) FROM users")
     return {
