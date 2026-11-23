@@ -15,6 +15,7 @@ from ..audit import record as audit_record
 from ..config import settings
 from ..errors import public_message, request_id_of
 from ..metrics import LLM_TOKENS
+from ..rag.citecheck import check_refs
 from ..rag.generate import build_messages, no_context_answer, stream_answer
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
@@ -95,9 +96,24 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         try:
             yield _sse("meta", {"conversation_id": str(conversation_id)})
 
+            import time as _time
+
+            _t0 = _time.perf_counter()
             rows = await hybrid_search(question, payload.top_k, user=user)
+            _elapsed_ms = int((_time.perf_counter() - _t0) * 1000)
             citations = build_citations(rows)
             yield _sse("citations", {"items": citations})
+
+            # 检索日志（仅指标，不记问题原文）——用于算零命中率与调参
+            try:
+                await pool.execute(
+                    "INSERT INTO search_logs (user_id, conversation_id, query_chars, fused_hits, "
+                    "top_k_final, duration_ms, request_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                    user["id"], conversation_id, len(question), len(rows),
+                    payload.top_k or settings.top_k_final, _elapsed_ms, request_id_of(request),
+                )
+            except Exception:  # noqa: BLE001
+                log.warning("检索日志写入失败", exc_info=True)
 
             if not rows:
                 text = no_context_answer()
@@ -108,6 +124,15 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 async for piece in stream_answer(messages, on_usage=_on_usage):
                     answer_parts.append(piece)
                     yield _sse("token", {"t": piece})
+
+            # 引用编号校验：模型可能写出超出范围的 [7]（只有 6 条资料）。
+            # 流式已发出的 token 改不了，但要把事实告诉前端并留下记录。
+            check = check_refs("".join(answer_parts), len(citations))
+            if check["invalid"]:
+                log.warning(
+                    "回答引用了不存在的编号 %s（共 %d 条资料）", check["invalid"], len(citations)
+                )
+                yield _sse("warnings", {"invalid_refs": check["invalid"], "n_citations": len(citations)})
 
             yield _sse("done", {"conversation_id": str(conversation_id)})
 

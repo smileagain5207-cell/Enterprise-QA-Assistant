@@ -135,6 +135,14 @@ export const api = {
 
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
 
+  sendFeedback: (payload: {
+    message_id?: number;
+    conversation_id?: string;
+    rating: 1 | -1;
+    comment?: string;
+    citation_ok?: boolean;
+  }) => request<{ ok: boolean; id: number }>("/api/feedback", { method: "POST", body: JSON.stringify(payload) }),
+
   listDocuments: (keyword = "") =>
     request<Doc[]>(`/api/documents${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ""}`),
 

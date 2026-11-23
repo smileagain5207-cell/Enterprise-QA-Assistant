@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import metrics
-from .api import audit, auth, chat, documents, llm
+from .api import audit, auth, chat, documents, feedback, llm
 from .config import settings
 from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
 from .errors import (
@@ -150,6 +150,7 @@ app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(audit.router)
 app.include_router(llm.router)
+app.include_router(feedback.router)
 
 
 @app.exception_handler(Exception)

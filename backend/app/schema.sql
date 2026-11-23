@@ -155,3 +155,21 @@ CREATE TABLE IF NOT EXISTS search_logs (
 
 CREATE INDEX IF NOT EXISTS search_logs_created_idx ON search_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS search_logs_conv_idx ON search_logs (conversation_id, created_at DESC);
+
+-- ---------------- 回答反馈（点赞/点踩） ----------------
+-- 与 migrations/0003_answer_feedback.sql 保持一致。
+-- RAG 调参（top_k / rrf_k / 提示词）靠它提供依据，也是评测集的原始素材。
+CREATE TABLE IF NOT EXISTS answer_feedback (
+    id              bigserial PRIMARY KEY,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    message_id      bigint REFERENCES messages(id) ON DELETE CASCADE,
+    conversation_id uuid REFERENCES conversations(id) ON DELETE CASCADE,
+    user_id         uuid REFERENCES users(id) ON DELETE SET NULL,
+    rating          smallint NOT NULL,              -- 1 = 有用, -1 = 没用
+    comment         text NOT NULL DEFAULT '',
+    citation_ok     boolean,
+    request_id      text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS answer_feedback_msg_idx ON answer_feedback (message_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS answer_feedback_rating_idx ON answer_feedback (rating, created_at DESC);
