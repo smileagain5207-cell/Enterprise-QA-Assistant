@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "prod"] = "dev"
     secret_key: str = "change-me-please-use-a-long-random-string"
     access_token_expire_minutes: int = 60 * 24 * 7
-    allow_register: bool = True
+    allow_register: bool = False
 
     admin_email: str = "admin@example.com"
     admin_password: str = "admin12345"

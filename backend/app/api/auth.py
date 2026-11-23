@@ -114,6 +114,31 @@ async def me(user: dict = Depends(get_current_user)) -> UserOut:
     )
 
 
+class ChangePasswordIn(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=6, max_length=128)
+
+
+@router.post("/change-password")
+async def change_password(
+    payload: ChangePasswordIn, request: Request, user: dict = Depends(get_current_user)
+) -> dict:
+    """登录用户修改自己的密码（需验证旧密码）。
+
+    注意：暂不吊销旧 token（JWT 无状态，需 token_version 字段，留到 Step 04 一并实现）。
+    """
+    pool = request.app.state.pool
+    row = await pool.fetchrow("SELECT password_hash FROM users WHERE id = $1", user["id"])
+    if row is None or not verify_password(payload.old_password, row["password_hash"]):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "旧密码不正确")
+    await pool.execute(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user["id"],
+        hash_password(payload.new_password),
+    )
+    return {"ok": True}
+
+
 # ---------------------------- 管理员 ----------------------------
 
 
@@ -121,6 +146,46 @@ class UserPatchIn(BaseModel):
     role: str | None = None
     is_active: bool | None = None
     department: str | None = None
+
+
+class AdminCreateUserIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=6, max_length=128)
+    display_name: str = Field(default="", max_length=60)
+    department: str = Field(default="default", max_length=60)
+    role: str = "user"
+
+
+@router.post("/users", status_code=status.HTTP_201_CREATED)
+async def admin_create_user(
+    payload: AdminCreateUserIn, request: Request, admin: dict = Depends(require_admin)
+) -> dict:
+    """管理员创建用户（关闭自助注册后，这是新增普通用户的正式入口）。"""
+    email = payload.email.strip().lower()
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "邮箱格式不正确")
+    if payload.role not in ("user", "admin"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "角色只能是 user 或 admin")
+    pool = request.app.state.pool
+    exists = await pool.fetchval("SELECT 1 FROM users WHERE lower(email) = $1", email)
+    if exists:
+        raise HTTPException(status.HTTP_409_CONFLICT, "该邮箱已注册")
+    row = await pool.fetchrow(
+        "INSERT INTO users (email, display_name, password_hash, role, department) "
+        "VALUES ($1, $2, $3, $4, $5) RETURNING id, email, display_name, role, department",
+        email,
+        payload.display_name.strip(),
+        hash_password(payload.password),
+        payload.role,
+        payload.department.strip() or "default",
+    )
+    return {
+        "id": str(row["id"]),
+        "email": row["email"],
+        "display_name": row["display_name"],
+        "role": row["role"],
+        "department": row["department"] or "default",
+    }
 
 
 @router.get("/users")

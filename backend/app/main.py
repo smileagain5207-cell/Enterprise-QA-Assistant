@@ -38,6 +38,27 @@ async def _seed_admin(pool) -> None:
     log.warning("已创建初始管理员：%s（请登录后立刻修改密码）", settings.admin_email)
 
 
+def _check_security_config() -> None:
+    """启动安全校验：默认密钥/默认管理员密码在 prod 拒绝启动，dev 仅告警。"""
+    secret_default = "change-me-please-use-a-long-random-string"
+    admin_default = "admin12345"
+
+    if settings.secret_key == secret_default or len(settings.secret_key) < 32:
+        msg = (
+            "SECRET_KEY 仍是默认值或长度不足 32 字符，JWT 可被任意伪造。"
+            '请在 .env 设置随机 SECRET_KEY（生成：python -c "import secrets;print(secrets.token_urlsafe(48))"）'
+        )
+        if settings.app_env == "prod":
+            raise RuntimeError(msg)
+        log.warning(msg)
+
+    if settings.admin_password == admin_default:
+        msg = "ADMIN_PASSWORD 仍是默认值，首次启动会创建弱口令管理员。请在 .env 中修改。"
+        if settings.app_env == "prod":
+            raise RuntimeError(msg)
+        log.warning(msg)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     pool = await create_pool()
@@ -45,6 +66,7 @@ async def lifespan(app: FastAPI):
     app.state.pool = pool
 
     await ensure_schema(pool)
+    _check_security_config()
     await _seed_admin(pool)
 
     app.state.arq = await create_arq_pool(RedisSettings.from_dsn(settings.redis_url))
