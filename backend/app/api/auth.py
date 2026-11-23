@@ -6,10 +6,10 @@ import re
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
-from ..config import settings
 from ..audit import record as audit_record
+from ..config import settings
 from ..passwords import password_problem
 from ..ratelimit import SlidingWindowLimiter
 from ..security import (

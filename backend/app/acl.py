@@ -24,7 +24,13 @@ def visibility_sql(admin_param: str = "$1", user_param: str = "$2", dept_param: 
 
 
 def can_manage(doc_row: dict, user: dict) -> bool:
-    """当前用户是否能改（重建/删除）该文档：owner 或 admin。"""
+    """当前用户是否能改（重建/删除）该文档：owner 或 admin。
+
+    注意：`uploaded_by` 是 ON DELETE SET NULL，原上传者被删后为 NULL，
+    此时必须稳定返回 False（早期写法 `x and ...` 会返回 None，
+    而 DocumentOut.can_manage 是 bool 字段，None 会让 pydantic 校验报错）。
+    """
     if user.get("role") == "admin":
         return True
-    return doc_row.get("uploaded_by") and str(doc_row["uploaded_by"]) == str(user["id"])
+    owner = doc_row.get("uploaded_by")
+    return bool(owner) and str(owner) == str(user.get("id"))

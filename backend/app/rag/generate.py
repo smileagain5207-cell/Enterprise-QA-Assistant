@@ -64,7 +64,7 @@ def build_messages(question: str, rows: list[dict], history: list[dict] | None =
 
 async def stream_answer(
     messages: list[dict],
-    on_usage: "Callable[[dict], None] | None" = None,
+    on_usage: Callable[[dict], None] | None = None,
 ) -> AsyncIterator[str]:
     """流式产出回答文本片段。
 

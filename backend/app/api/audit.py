@@ -19,7 +19,10 @@ async def list_logs(
     actor_email: str = "",
     admin: dict = Depends(require_admin),
 ) -> dict:
-    sql = "SELECT id, created_at, actor_id, actor_email, action, target_type, target_id, detail, ip, request_id, ok FROM audit_logs WHERE 1 = 1"
+    sql = (
+        "SELECT id, created_at, actor_id, actor_email, action, target_type, target_id, "
+        "detail, ip, request_id, ok FROM audit_logs WHERE 1 = 1"
+    )
     args: list = []
     if action.strip():
         args.append(action.strip())

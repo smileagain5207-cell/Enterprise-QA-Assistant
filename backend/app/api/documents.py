@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 
@@ -57,7 +56,7 @@ class DocumentOut(BaseModel):
     updated_at: str
 
     @classmethod
-    def from_row(cls, row, user: dict | None = None) -> "DocumentOut":
+    def from_row(cls, row, user: dict | None = None) -> DocumentOut:
         return cls(
             id=row["id"],
             filename=row["filename"],

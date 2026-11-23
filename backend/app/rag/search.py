@@ -15,10 +15,10 @@ import re
 import asyncpg
 import httpx
 
+from ..acl import visibility_sql
 from ..config import settings
 from ..db import get_pool, score_fn, search_backend
-from ..acl import visibility_sql
-from ..metrics import SEARCH_TOTAL, SEARCH_LATENCY
+from ..metrics import SEARCH_LATENCY, SEARCH_TOTAL
 from .embedder import get_embedder
 
 log = logging.getLogger(__name__)

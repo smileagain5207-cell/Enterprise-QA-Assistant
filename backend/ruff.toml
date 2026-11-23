@@ -1,0 +1,15 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+# 只启用真正影响 correctness 与可读性的规则集，避免风格噪声淹没 CI。
+# EXE001/EXE002 是“文件可执行位”检查，在 Windows 检出下全是误报，关掉。
+select = ["E", "F", "I", "UP", "B", "C4"]
+ignore = [
+    "E501",  # 长行由 line-length + 格式化工具处理，不在 lint 里卡
+    "B008",  # FastAPI 的 Depends()/File() 默认参数是标准写法
+    "UP038",
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B011"]

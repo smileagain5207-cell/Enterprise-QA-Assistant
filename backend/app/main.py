@@ -11,7 +11,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import auth, audit, chat, documents, llm
+from . import metrics
+from .api import audit, auth, chat, documents, llm
 from .config import settings
 from .db import create_pool, ensure_schema, score_fn, search_backend, set_pool
 from .errors import (
@@ -21,7 +22,6 @@ from .errors import (
     request_id_of,
     set_request_id,
 )
-from . import metrics
 from .rag.embedder import warmup
 from .security import hash_password
 from .storage import ALLOWED_EXTENSIONS

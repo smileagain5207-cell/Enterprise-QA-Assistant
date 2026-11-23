@@ -11,13 +11,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..rag.generate import build_messages, no_context_answer, stream_answer
-from ..rag.search import build_citations, hybrid_search
-from ..security import get_current_user
+from ..audit import record as audit_record
 from ..config import settings
 from ..errors import public_message, request_id_of
 from ..metrics import LLM_TOKENS
-from ..audit import record as audit_record
+from ..rag.generate import build_messages, no_context_answer, stream_answer
+from ..rag.search import build_citations, hybrid_search
+from ..security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["chat"])
 log = logging.getLogger(__name__)
