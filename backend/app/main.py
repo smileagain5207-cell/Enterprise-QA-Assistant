@@ -104,11 +104,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if settings.app_env == "dev" else ["http://localhost:3000"],
+    # 白名单来自 CORS_ORIGINS（逗号分隔）；dev 未配置时为 ['*']
+    allow_origins=settings.cors_origin_list,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["*"],
+    expose_headers=[REQUEST_ID_HEADER],
 )
 
 

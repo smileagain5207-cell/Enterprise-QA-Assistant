@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24 * 7
     allow_register: bool = False
 
+    # CORS：逗号分隔的允许来源白名单；dev 下留空则允许全部
+    cors_origins: str = ""
+
     # ---- 登录限流 / 密码策略 ----
     login_max_attempts: int = 5          # 窗口内最多失败次数
     login_window_seconds: int = 300      # 窗口长度（秒）
@@ -75,6 +78,14 @@ class Settings(BaseSettings):
         base = self.upload_dir or os.path.join(self.data_dir, "uploads")
         os.makedirs(base, exist_ok=True)
         return base
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """解析 CORS_ORIGINS（逗号分隔）。dev 未配置时返回 ['*']；其他环境未配置则拒绝全部跨域。"""
+        items = [x.strip().rstrip("/") for x in (self.cors_origins or "").split(",") if x.strip()]
+        if items:
+            return items
+        return ["*"] if self.app_env == "dev" else []
 
     @property
     def rerank_enabled(self) -> bool:
