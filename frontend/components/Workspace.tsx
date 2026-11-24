@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, formatBytes, setToken, type Conversation, type Stats, type User } from "@/lib/api";
 import ChatPane from "./ChatPane";
 import DocPane from "./DocPane";
+import SettingsPane from "./SettingsPane";
 
 type Props = {
   user: User;
@@ -11,7 +12,7 @@ type Props = {
 };
 
 export default function Workspace({ user, onLogout }: Props) {
-  const [view, setView] = useState<"chat" | "docs">("chat");
+  const [view, setView] = useState<"chat" | "docs" | "settings">("chat");
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -58,7 +59,7 @@ export default function Workspace({ user, onLogout }: Props) {
         </div>
 
         <div className="px-3">
-          <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-ink-100 p-1 text-xs font-medium">
+          <div className="mb-2 grid grid-cols-3 gap-1 rounded-lg bg-ink-100 p-1 text-xs font-medium">
             <button
               onClick={() => setView("chat")}
               className={`rounded-md py-1.5 transition ${view === "chat" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
@@ -70,6 +71,12 @@ export default function Workspace({ user, onLogout }: Props) {
               className={`rounded-md py-1.5 transition ${view === "docs" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
             >
               知识库
+            </button>
+            <button
+              onClick={() => setView("settings")}
+              className={`rounded-md py-1.5 transition ${view === "settings" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
+            >
+              设置
             </button>
           </div>
 
@@ -181,8 +188,10 @@ export default function Workspace({ user, onLogout }: Props) {
               refreshStats();
             }}
           />
-        ) : (
+        ) : view === "docs" ? (
           <DocPane onChanged={refreshStats} />
+        ) : (
+          <SettingsPane user={user} />
         )}
       </main>
     </div>

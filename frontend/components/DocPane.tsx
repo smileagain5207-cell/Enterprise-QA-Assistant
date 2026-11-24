@@ -35,6 +35,8 @@ const CLASSIFICATION_LABEL: Record<number, string> = {
 
 export default function DocPane({ onChanged }: Props) {
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [tab, setTab] = useState<"docs" | "trash">("docs");
+  const [trash, setTrash] = useState<Doc[]>([]);
   const [keyword, setKeyword] = useState("");
   const [classification, setClassification] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,42 @@ export default function DocPane({ onChanged }: Props) {
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadTrash = useCallback(async () => {
+    try {
+      setTrash(await api.listTrash());
+    } catch (err) {
+      setNotice({ kind: "err", text: err instanceof Error ? err.message : "加载回收站失败" });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === "trash") loadTrash();
+  }, [tab, loadTrash]);
+
+  async function restoreDoc(id: string) {
+    try {
+      const r = await api.restoreDoc(id);
+      setNotice({ kind: "ok", text: r.message });
+      await loadTrash();
+      onChanged();
+    } catch (err) {
+      setNotice({ kind: "err", text: err instanceof Error ? err.message : "恢复失败" });
+    }
+  }
+
+  async function purgeDoc(id: string) {
+    // 彻底删除不可恢复：必须二次确认（不做“点了就没了”的事）
+    if (!window.confirm("彻底删除后无法恢复（内容、切片、原文全部销毁），确定继续？")) return;
+    try {
+      await api.purgeDoc(id);
+      setNotice({ kind: "ok", text: "已彻底删除" });
+      await loadTrash();
+      onChanged();
+    } catch (err) {
+      setNotice({ kind: "err", text: err instanceof Error ? err.message : "删除失败" });
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -123,11 +161,89 @@ export default function DocPane({ onChanged }: Props) {
       <div className="mx-auto max-w-5xl">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-ink-900">知识库文档</h2>
+            <h2 className="text-lg font-semibold text-ink-900">
+              {tab === "docs" ? "知识库文档" : "回收站"}
+            </h2>
             <p className="mt-0.5 text-sm text-ink-500">
-              支持 PDF / Word / Excel / PPT / Markdown / TXT，可一次性批量上传
+              {tab === "docs"
+                ? "支持 PDF / Word / Excel / PPT / Markdown / TXT，可一次性批量上传"
+                : "已删除的文档仍保留切片与原文，恢复后立即可搜；清空后才能彻底销毁"}
             </p>
           </div>
+          <div className="flex items-center gap-1 rounded-lg bg-ink-100 p-1 text-xs font-medium">
+            <button
+              onClick={() => setTab("docs")}
+              className={`rounded-md px-3 py-1.5 transition ${tab === "docs" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
+            >
+              文档
+            </button>
+            <button
+              onClick={() => setTab("trash")}
+              className={`rounded-md px-3 py-1.5 transition ${tab === "trash" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
+            >
+              回收站
+            </button>
+          </div>
+        </div>
+
+        {tab === "trash" ? (
+          <>
+            {notice && (
+              <div
+                className={`mb-4 rounded-lg px-3 py-2 text-sm ${
+                  notice.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                }`}
+              >
+                {notice.text}
+              </div>
+            )}
+            <div className="card overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">文件</th>
+                    <th className="hidden px-3 py-2.5 font-medium sm:table-cell">大小</th>
+                    <th className="px-4 py-2.5 text-right font-medium">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {trash.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-10 text-center text-ink-400">
+                        回收站为空
+                      </td>
+                    </tr>
+                  )}
+                  {trash.map((d) => (
+                    <tr key={d.id}>
+                      <td className="max-w-[320px] truncate px-4 py-2.5">
+                        <span className="text-ink-900">{d.filename}</span>
+                        <span className="ml-2 text-[11px] text-ink-400">{d.ext}</span>
+                      </td>
+                      <td className="hidden px-3 py-2.5 text-ink-500 sm:table-cell">
+                        {formatBytes(d.size_bytes)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <button className="btn-ghost mr-1" onClick={() => restoreDoc(d.id)}>
+                          恢复
+                        </button>
+                        <button
+                          className="rounded-md px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                          onClick={() => purgeDoc(d.id)}
+                        >
+                          彻底删除
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+        <>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div />
           <div className="flex items-center gap-2">
             <select
               className="input w-28"
@@ -267,7 +383,10 @@ export default function DocPane({ onChanged }: Props) {
 
         <p className="mt-3 text-xs text-ink-400">
           提示：相同内容的文件会自动去重；上传后由后台任务解析与向量化，可离开此页面。
+          删除后进入回收站（可恢复），彻底删除才释放存储与切片。
         </p>
+        </>
+        )}
       </div>
     </div>
   );

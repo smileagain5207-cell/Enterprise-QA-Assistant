@@ -56,6 +56,25 @@ export type Conversation = {
   updated_at: string;
 };
 
+export type AuditLog = {
+  id: number;
+  created_at: string;
+  actor_email: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  detail: Record<string, unknown>;
+  ip: string | null;
+  request_id: string;
+  ok: boolean;
+};
+
+export type FeedbackStats = {
+  summary: { total: number; up: number; down: number; satisfaction: number | null };
+  daily: { day: string; up: number; down: number }[];
+  recent_down: { id: number; created_at: string; comment: string; email: string }[];
+};
+
 export type Stats = {
   documents: number;
   documents_ready: number;
@@ -199,6 +218,13 @@ export const api = {
     request<{ ok: boolean; message: string }>(`/api/documents/${id}/restore`, { method: "POST" }),
   purgeDoc: (id: string) =>
     request<{ ok: boolean }>(`/api/documents/${id}/purge`, { method: "DELETE" }),
+
+  // ---- 审计 / 反馈（管理员）----
+  auditLogs: (limit = 100, action = "") =>
+    request<{ items: AuditLog[] }>(
+      `/api/audit/logs?limit=${limit}${action ? `&action=${encodeURIComponent(action)}` : ""}`,
+    ),
+  feedbackStats: (days = 30) => request<FeedbackStats>(`/api/feedback/stats?days=${days}`),
 };
 
 export type StreamEvent =

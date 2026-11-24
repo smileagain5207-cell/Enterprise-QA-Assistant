@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, streamChat, type ChatMessage, type Citation } from "@/lib/api";
-import Markdown from "./Markdown";
+import { api, streamChat, type ChatMessage, type Citation } from "@/lib/api";import Markdown from "./Markdown";
 
 type Props = {
   conversationId: string | null;
@@ -23,6 +22,34 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
+  // 反馈状态：key = 消息 id（无 id 的历史/新消息用序号）
+  const [feedback, setFeedback] = useState<Record<string, 1 | -1>>({});
+  const [commentFor, setCommentFor] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
+
+  async function sendFeedback(
+    key: string,
+    messageId: number | string | undefined,
+    rating: 1 | -1,
+    text = "",
+  ) {
+    setFeedback((prev) => ({ ...prev, [key]: rating }));
+    try {
+      await api.sendFeedback({
+        message_id: typeof messageId === "number" ? messageId : undefined,
+        conversation_id: conversationId ?? undefined,
+        rating,
+        comment: text,
+      });
+    } catch {
+      // 提交失败就回退状态，不让用户以为已生效
+      setFeedback((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  }
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -195,6 +222,68 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
                                 {cite.location && <span className="text-ink-400">{cite.location}</span>}
                               </button>
                             ))}
+                          </div>
+                        )}
+
+                        {/* 反馈：只有已经产出内容的消息才显示 */}
+                        {!!msg.content && !streaming && (
+                          <div className="mt-1.5 flex items-center gap-1 text-[11px] text-ink-400">
+                            {(() => {
+                              const key = String(msg.id ?? `idx-${idx}`);
+                              const picked = feedback[key];
+                              return (
+                                <>
+                                  <button
+                                    onClick={() => sendFeedback(key, msg.id, 1)}
+                                    className={`rounded px-1.5 py-0.5 transition hover:bg-ink-100 ${
+                                      picked === 1 ? "text-emerald-600" : ""
+                                    }`}
+                                    title="这个回答有用"
+                                  >
+                                    👍 有用
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setCommentFor(commentFor === key ? null : key);
+                                      setComment("");
+                                    }}
+                                    className={`rounded px-1.5 py-0.5 transition hover:bg-ink-100 ${
+                                      picked === -1 ? "text-red-600" : ""
+                                    }`}
+                                    title="这个回答没用"
+                                  >
+                                    👎 没用
+                                  </button>
+                                  {picked && <span className="ml-1">已记录，谢谢反馈</span>}
+                                </>
+                              );
+                            })()}
+                          </div>
+                        )}
+
+                        {commentFor === String(msg.id ?? `idx-${idx}`) && (
+                          <div className="mt-1.5 flex gap-2">
+                            <input
+                              className="input flex-1 text-xs"
+                              placeholder="哪里不对？（选填，例如：引用不相关 / 答非所问）"
+                              value={comment}
+                              onChange={(e) => setComment(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  sendFeedback(String(msg.id ?? `idx-${idx}`), msg.id, -1, comment);
+                                  setCommentFor(null);
+                                }
+                              }}
+                            />
+                            <button
+                              className="btn-ghost text-xs"
+                              onClick={() => {
+                                sendFeedback(String(msg.id ?? `idx-${idx}`), msg.id, -1, comment);
+                                setCommentFor(null);
+                              }}
+                            >
+                              提交
+                            </button>
                           </div>
                         )}
                       </div>
