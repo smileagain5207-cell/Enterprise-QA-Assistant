@@ -15,11 +15,17 @@ def visibility_sql(admin_param: str = "$1", user_param: str = "$2", dept_param: 
     """返回一段可直接嵌入 WHERE 的 SQL 片段，判断当前用户是否能看见该文档。
 
     调用方要保证占位符顺序与后续参数对齐。
+
+    注意两点：
+    1. 回收站（软删除）的文档一律不可见：`deleted_at IS NULL` 写在最外层，
+       一处修改同时覆盖列表、问答检索、引用、去重、管理接口。
+    2. 不是简单拼字符串——回收站过滤不可被调用方关掉，所以不给开关。
     """
     return (
-        f"({admin_param}::boolean OR {prefix}.uploaded_by = {user_param}::uuid "
+        f"({prefix}.deleted_at IS NULL AND ("
+        f"{admin_param}::boolean OR {prefix}.uploaded_by = {user_param}::uuid "
         f"OR {prefix}.classification = 1 "
-        f"OR ({prefix}.classification = 2 AND {prefix}.department = {dept_param}))"
+        f"OR ({prefix}.classification = 2 AND {prefix}.department = {dept_param})))"
     )
 
 

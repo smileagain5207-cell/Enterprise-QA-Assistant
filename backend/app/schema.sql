@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS documents (
     uploaded_by  uuid REFERENCES users(id) ON DELETE SET NULL,
     department   text NOT NULL DEFAULT 'default',  -- 文档所属部门
     classification int NOT NULL DEFAULT 1,          -- 1公开 2本部门 3仅上传者
+    deleted_at   timestamptz,                       -- 非空 = 在回收站（软删除）
+    deleted_by   uuid REFERENCES users(id) ON DELETE SET NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
@@ -51,7 +53,11 @@ ALTER TABLE documents ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS classification int NOT NULL DEFAULT 1;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT 'default';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version int NOT NULL DEFAULT 0;
+-- 软删除（回收站）：deleted_at 非空即不可见，恢复即置空；chunks 保留，恢复后无需重建索引
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS deleted_by uuid REFERENCES users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS documents_dept_cls_idx ON documents (department, classification);
+CREATE INDEX IF NOT EXISTS documents_deleted_idx ON documents (deleted_at) WHERE deleted_at IS NOT NULL;
 
 -- ---------------- 切片 ----------------
 CREATE TABLE IF NOT EXISTS chunks (

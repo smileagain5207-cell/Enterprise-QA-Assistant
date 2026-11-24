@@ -1,5 +1,4 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
-const TOKEN_KEY = "kb_token";
 
 export type User = {
   id: string;
@@ -75,29 +74,45 @@ export type Stats = {
   rerank_enabled: boolean;
 };
 
+// 登录凭证不再存 localStorage：token 改由后端下发 httpOnly Cookie，JS 读不到，XSS 偷不走。
+// TOKEN_KEY 只存一个“已登录”标记，用于路由判断（即使被读出也拿不到凭证）。
+const AUTH_FLAG = "kb_auth";
+const LEGACY_TOKEN_KEY = "kb_token";
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  const flag = window.localStorage.getItem(AUTH_FLAG);
+  const legacy = window.localStorage.getItem(LEGACY_TOKEN_KEY);
+  return flag || legacy;
 }
 
 export function setToken(token: string | null) {
   if (typeof window === "undefined") return;
-  if (token) window.localStorage.setItem(TOKEN_KEY, token);
-  else window.localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+    window.localStorage.setItem(AUTH_FLAG, "1");
+    // 迁移：早期版本把真 token 存在这里，立即清掉，避免 XSS 可读
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } else {
+    window.localStorage.removeItem(AUTH_FLAG);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  }
 }
 
 class ApiError extends Error {}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const legacy = typeof window !== "undefined" ? window.localStorage.getItem(LEGACY_TOKEN_KEY) : null;
+  // 兼容旧会话：若还有历史 Bearer token 就带上（后端 Bearer 优先于 Cookie）
+  if (legacy && legacy !== "1") headers.set("Authorization", `Bearer ${legacy}`);
   if (init.body && !(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
-  const resp = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  // credentials: include 让浏览器在跨端口（同站）请求时带上 httpOnly Cookie
+  const resp = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" });
   if (!resp.ok) {
+    if (resp.status === 401) setToken(null);
     let detail = `请求失败（${resp.status}）`;
     try {
       const data = await resp.json();
@@ -177,6 +192,13 @@ export const api = {
 
   deleteConversation: (id: string) =>
     request<{ ok: boolean }>(`/api/conversations/${id}`, { method: "DELETE" }),
+
+  // ---- 回收站 ----
+  listTrash: () => request<Doc[]>("/api/documents/trash/list"),
+  restoreDoc: (id: string) =>
+    request<{ ok: boolean; message: string }>(`/api/documents/${id}/restore`, { method: "POST" }),
+  purgeDoc: (id: string) =>
+    request<{ ok: boolean }>(`/api/documents/${id}/purge`, { method: "DELETE" }),
 };
 
 export type StreamEvent =
@@ -193,14 +215,16 @@ export async function streamChat(
   onEvent: (evt: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const token = getToken();
+  const legacy = typeof window !== "undefined" ? window.localStorage.getItem(LEGACY_TOKEN_KEY) : null;
   const resp = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // 兼容旧会话；新流程靠 credentials 携带 httpOnly Cookie
+      ...(legacy && legacy !== "1" ? { Authorization: `Bearer ${legacy}` } : {}),
     },
     body: JSON.stringify({ question, conversation_id: conversationId }),
+    credentials: "include",
     signal,
   });
 

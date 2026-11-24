@@ -1,0 +1,54 @@
+# 零停机（滚动更新）覆盖文件
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --scale api=2
+#
+# 为什么要覆盖文件而不是直接改主文件：
+#   1. 主 compose 保留了固定 container_name（kb-api），便于 `docker compose exec api`、
+#      `docker cp kb-api:/app` 这类日常运维/验证脚本照常工作；
+#   2. 一旦多副本，容器名必然冲突，所以这个文件里**移除 container_name**
+#      （容器名变成 ai-demo-kb-api-1 / -2），并去掉宿主机端口映射，改由 lb 统一对外。
+#
+# 滚动更新步骤（新镜像先起，健康后再切流量，旧容器最后退出）：
+#   docker compose build api
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --no-deps --scale api=2 api
+#   # 等新副本 healthy 后，再缩回 1 个（会先停旧的那个）
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --no-deps --scale api=1 api
+
+services:
+  api:
+    container_name: !reset null
+    ports: !reset []
+    expose:
+      - "8000"
+    # 副本版必须共享存储：本地卷在多副本下不共享，所以强制对象存储
+    # （若坚持 local，请只跑 1 个副本，否则会出现“上传成功但检索不到”）
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+        parallelism: 1
+
+  worker:
+    container_name: !reset null
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+
+  # 统一入口：Nginx 做负载均衡 + SSE 直通（关闭缓冲）
+  lb:
+    image: nginx:1.27-alpine
+    container_name: kb-lb
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

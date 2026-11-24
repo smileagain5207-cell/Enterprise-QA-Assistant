@@ -6,6 +6,7 @@ import re
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ..audit import record as audit_record
@@ -13,10 +14,12 @@ from ..config import settings
 from ..passwords import password_problem
 from ..ratelimit import SlidingWindowLimiter
 from ..security import (
+    clear_auth_cookie,
     create_access_token,
     get_current_user,
     hash_password,
     require_admin,
+    set_auth_cookie,
     verify_password,
 )
 
@@ -124,7 +127,9 @@ async def register(payload: RegisterIn, request: Request) -> TokenOut:
         target_type="user", target_id=row["id"], detail={"role": role},
     )
     token = create_access_token(str(row["id"]), row["role"], row.get("token_version") or 0)
-    return TokenOut(access_token=token, user=_user_out(row))
+    resp = JSONResponse(TokenOut(access_token=token, user=_user_out(row)).model_dump(mode="json"))
+    set_auth_cookie(resp, token)
+    return resp
 
 
 @router.post("/login", response_model=TokenOut)
@@ -160,7 +165,9 @@ async def login(payload: LoginIn, request: Request) -> TokenOut:
         target_type="user", target_id=row["id"],
     )
     token = create_access_token(str(row["id"]), row["role"], row["token_version"] or 0)
-    return TokenOut(access_token=token, user=_user_out(row))
+    resp = JSONResponse(TokenOut(access_token=token, user=_user_out(row)).model_dump(mode="json"))
+    set_auth_cookie(resp, token)
+    return resp
 
 
 @router.get("/me", response_model=UserOut)
@@ -204,17 +211,21 @@ async def change_password(
         pool, action="password_change", request=request, actor=user,
         target_type="user", target_id=user["id"],
     )
-    return {
+    body = {
         "ok": True,
         "access_token": token,
         "token_type": "bearer",
         "user": _user_out(new_row).model_dump(mode="json"),
     }
+    resp = JSONResponse(body)
+    # 改密后旧 Cookie 里的 token 已因 token_version 失效，必须换发新 Cookie
+    set_auth_cookie(resp, token)
+    return resp
 
 
 @router.post("/logout")
 async def logout(request: Request, user: dict = Depends(get_current_user)) -> dict:
-    """登出：token_version+1，该用户所有已发出的 token 立即失效（全设备）。"""
+    """登出：token_version+1，该用户所有已发出的 token 立即失效（全设备），并清 Cookie。"""
     await request.app.state.pool.execute(
         "UPDATE users SET token_version = token_version + 1 WHERE id = $1", user["id"]
     )
@@ -222,7 +233,9 @@ async def logout(request: Request, user: dict = Depends(get_current_user)) -> di
         request.app.state.pool, action="logout", request=request, actor=user,
         target_type="user", target_id=user["id"],
     )
-    return {"ok": True}
+    resp = JSONResponse({"ok": True})
+    clear_auth_cookie(resp)
+    return resp
 
 
 # ---------------------------- 管理员 ----------------------------

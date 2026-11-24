@@ -160,3 +160,72 @@ async def complete_answer(messages: list[dict]) -> str:
 
 def no_context_answer() -> str:
     return _NO_CONTEXT_ANSWER
+
+
+_REWRITE_PROMPT = """把用户最新的问题改写成一句可以独立检索的完整问题。
+规则：
+1. 如果最新问题已经包含完整主语和意图，原样返回。
+2. 如果有「它 / 这个 / 上面 / 那个 / 继续」等指代，根据对话历史补全主语。
+3. 只输出改写后的问题本身，不要任何解释、引号或前缀。
+4. 不要回答这个问题，只做改写。"""
+
+
+async def rewrite_query(question: str, history: list[dict]) -> str:
+    """多轮对话查询改写：把「它支持什么」补全成「XX 系统支持什么」。
+
+    为什么需要：混合检索是对字面意义的匹配，一句「那它呢」检索不出任何东西，
+    用户会觉得“多轮对话根本用不了”。改写后再检索，命中率差异非常大。
+
+    失败一律降级为原问题（多一次 LLM 调用不能成为新的故障点）：
+    未配置、超时、返回空、返回得太离谱（超长/含换行）都直接用原问题。
+    """
+    q = (question or "").strip()
+    if not settings.query_rewrite_enabled or not history or not q:
+        return q
+    if len(q) > settings.query_rewrite_max_chars:
+        return q  # 已经够完整了，省一次调用
+    if not settings.llm_base_url or not settings.llm_api_key:
+        return q
+
+    msgs = [{"role": "system", "content": _REWRITE_PROMPT}]
+    for turn in history[-4:]:
+        msgs.append({"role": turn["role"], "content": (turn["content"] or "")[:500]})
+    msgs.append({"role": "user", "content": q})
+
+    try:
+        text = await asyncio.wait_for(_complete_once(msgs, max_tokens=128), timeout=8.0)
+    except Exception:  # noqa: BLE001
+        log.debug("查询改写失败，用原问题", exc_info=True)
+        return q
+
+    out = (text or "").strip().strip('"“”').replace("\n", " ").strip()
+    if not out or len(out) > 200 or out == q:
+        return q
+    log.info("查询改写：%r -> %r", q, out)
+    return out
+
+
+async def _complete_once(messages: list[dict], max_tokens: int = 128) -> str:
+    """非流式单次调用（改写、分类等内部用途），复用同一个连接池。"""
+    url = settings.llm_base_url.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    resp = await _get_client().post(
+        url,
+        json=payload,
+        headers={
+            "Authorization": f"Bearer {settings.llm_api_key}",
+            "Content-Type": "application/json",
+        },
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    choices = data.get("choices") or []
+    if not choices:
+        return ""
+    return ((choices[0].get("message") or {}).get("content") or "").strip()

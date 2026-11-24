@@ -131,6 +131,16 @@ async def upload_documents(
     arq = request.app.state.arq
     results: list[dict] = []
 
+    # ---- 配额：先算当前用户已占用，再决定本批能不能继续 ----
+    # 目的：防止少数人把磁盘/对象存储塔满（塔满后所有人上传都会失败）。
+    quota_bytes = settings.user_storage_quota_mb * 1024 * 1024
+    used = 0
+    if quota_bytes > 0:
+        used = await pool.fetchval(
+            "SELECT COALESCE(sum(size_bytes), 0) FROM documents WHERE uploaded_by = $1",
+            user["id"],
+        )
+
     for upload in files:
         doc_id = uuid.uuid4()
         try:
@@ -169,6 +179,21 @@ async def upload_documents(
                 }
             )
             continue
+
+        if quota_bytes > 0 and used + meta["size_bytes"] > quota_bytes:
+            remove_stored_file(meta["stored_path"])
+            results.append(
+                {
+                    "filename": meta["filename"],
+                    "ok": False,
+                    "message": (
+                        f"存储配额不足：已用 {used // (1024 * 1024)}MB / 上限 "
+                        f"{settings.user_storage_quota_mb}MB"
+                    ),
+                }
+            )
+            continue
+        used += meta["size_bytes"]
 
         await pool.execute(
             """
@@ -288,21 +313,95 @@ async def reindex_document(doc_id: uuid.UUID, request: Request, user: dict = Dep
 
 @router.delete("/{doc_id}")
 async def delete_document(doc_id: uuid.UUID, request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """移到回收站（软删除）。文件与 chunks 全部保留，可随时恢复。"""
     pool = request.app.state.pool
     row = await _load_visible_doc(pool, doc_id, user)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "文档不存在")
     if not can_manage(row, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "只有上传者或管理员可以删除该文档")
-    # chunks 由外键 ON DELETE CASCADE 清理
-    await pool.execute("DELETE FROM documents WHERE id = $1", doc_id)
-    remove_stored_file(row["stored_path"])
+    await pool.execute(
+        "UPDATE documents SET deleted_at = now(), deleted_by = $2, updated_at = now() WHERE id = $1",
+        doc_id,
+        user["id"],
+    )
     # 文档集合变了，检索缓存必须立即失效（否则还能搜到已删文档的片段）
     from ..rag.search import invalidate_cache
 
     await invalidate_cache()
     await audit_record(
         pool, action="delete", request=request, actor=user, target_type="document",
+        target_id=doc_id, detail={"filename": row["filename"], "soft": True},
+    )
+    return {
+        "ok": True,
+        "message": (
+            f"《{row['filename']}》已移到回收站，可在 {settings.trash_retention_days} 天内恢复"
+        ),
+    }
+
+
+@router.get("/trash/list", response_model=list[DocumentOut])
+async def list_trash(
+    request: Request, user: dict = Depends(get_current_user)
+) -> list[DocumentOut]:
+    """回收站：普通用户只看自己删的，管理员看全部。"""
+    pool = request.app.state.pool
+    args: list = []
+    sql = (
+        "SELECT d.*, u.display_name AS uploader_email FROM documents d "
+        "LEFT JOIN users u ON u.id = d.uploaded_by "
+        "WHERE d.deleted_at IS NOT NULL"
+    )
+    if not _is_admin(user):
+        args.append(user["id"])
+        sql += f" AND d.uploaded_by = ${len(args)}"
+    sql += " ORDER BY d.deleted_at DESC LIMIT 500"
+    rows = await pool.fetch(sql, *args)
+    return [DocumentOut.from_row(r, user) for r in rows]
+
+
+@router.post("/{doc_id}/restore")
+async def restore_document(doc_id: uuid.UUID, request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """从回收站恢复。chunks 从未删除，恢复即可搜，无需重建索引。"""
+    pool = request.app.state.pool
+    row = await pool.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
+    if row is None or row["deleted_at"] is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "回收站里没有该文档")
+    if not can_manage(row, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "只有上传者或管理员可以恢复该文档")
+    await pool.execute(
+        "UPDATE documents SET deleted_at = NULL, deleted_by = NULL, updated_at = now() WHERE id = $1",
+        doc_id,
+    )
+    from ..rag.search import invalidate_cache
+
+    await invalidate_cache()
+    await audit_record(
+        pool, action="restore", request=request, actor=user, target_type="document",
         target_id=doc_id, detail={"filename": row["filename"]},
+    )
+    return {"ok": True, "message": f"《{row['filename']}》已恢复"}
+
+
+@router.delete("/{doc_id}/purge")
+async def purge_document(doc_id: uuid.UUID, request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """彻底删除（不可恢复）：只能对回收站里的文档执行，防止误操作直接连累未删除的文档。"""
+    pool = request.app.state.pool
+    row = await pool.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "文档不存在")
+    if row["deleted_at"] is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "请先移到回收站再彻底删除")
+    if not can_manage(row, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "只有上传者或管理员可以彻底删除该文档")
+    await pool.execute("DELETE FROM documents WHERE id = $1", doc_id)  # chunks 由 CASCADE 清
+    remove_stored_file(row["stored_path"])
+    from ..rag.search import invalidate_cache
+
+    await invalidate_cache()
+    await audit_record(
+        pool, action="purge", request=request, actor=user, target_type="document",
+        target_id=doc_id, detail={"filename": row["filename"], "soft": False},
     )
     return {"ok": True}

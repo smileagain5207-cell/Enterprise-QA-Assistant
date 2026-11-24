@@ -17,7 +17,7 @@ from ..config import settings
 from ..errors import public_message, request_id_of
 from ..metrics import LLM_TOKENS
 from ..rag.citecheck import check_refs
-from ..rag.generate import build_messages, no_context_answer, stream_answer
+from ..rag.generate import build_messages, no_context_answer, rewrite_query, stream_answer
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
 
@@ -143,7 +143,9 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
             import time as _time
 
             _t0 = _time.perf_counter()
-            rows = await hybrid_search(question, payload.top_k, user=user, filters=payload.filters())
+            # 多轮指代改写：先把「那它呢」变成可检索的完整问题；失败自动降级为原问题
+            search_query = await rewrite_query(question, history)
+            rows = await hybrid_search(search_query, payload.top_k, user=user, filters=payload.filters())
             _elapsed_ms = int((_time.perf_counter() - _t0) * 1000)
             citations = build_citations(rows)
             yield _sse("citations", {"items": citations})

@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     # CORS：逗号分隔的允许来源白名单；dev 下留空则允许全部
     cors_origins: str = ""
 
+    # ---- 登录凭证方式 ----
+    # true：token 走 httpOnly Cookie（推荐，XSS 偷不到）；false：前端放 localStorage
+    # 两种方式后端都支持（Authorization 头优先，其次 Cookie），便于脚本/CI 继续用 Bearer。
+    auth_cookie_enabled: bool = True
+    auth_cookie_name: str = "kb_session"
+    # 生产上 HTTPS 必须置 true，否则浏览器不会回传 Cookie（本地 http 调试置 false）
+    auth_cookie_secure: bool = False
+    # API 文档（/docs、/openapi.json）：默认跟随 app_env，proding 关闭
+    enable_api_docs: bool = False
+
     # ---- 登录限流 / 密码策略 ----
     login_max_attempts: int = 5          # 窗口内最多失败次数
     login_window_seconds: int = 300      # 窗口长度（秒）
@@ -36,6 +46,20 @@ class Settings(BaseSettings):
     upload_dir: str = ""
     max_upload_mb: int = 50
     max_files_per_request: int = 20
+
+    # ---- 存储后端（local | s3）----
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_endpoint: str = ""
+    s3_bucket: str = "kb-docs"
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = "us-east-1"
+
+    # ---- 配额 ----
+    # 单个用户可用存储上限（MB）；0 = 不限。超限上传直接 413，避免少数人塔掉整个库。
+    user_storage_quota_mb: int = 0
+    # 回收站保留天数，0 = 永久保留（自动清理需要定时任务，此处只记录值供运维参考）
+    trash_retention_days: int = 30
 
     # ---- 向量 ----
     embedding_provider: Literal["openai", "local"] = "openai"
@@ -83,6 +107,12 @@ class Settings(BaseSettings):
     search_parallel: bool = True
     # SSE 心跳间隔（秒）。LLM 首 token 可能很慢，中间代理通常 60s 无数据就断流。
     sse_heartbeat_seconds: float = 15.0
+
+    # ---- 多轮对话查询改写 ----
+    # 开启后，带历史的多轮问答会先用一次非流式小请求把「它/这个/上面说的」
+    # 改写成可以单独检索的完整问题，否则模糊指代会检索不到任何东西。
+    query_rewrite_enabled: bool = True
+    query_rewrite_max_chars: int = 40  # 超短的问题（如“继续”）才值得改写
 
     # ---- 后台入库重试 ----
     # 可重试错误（上游超时/限流/DB 抖动）最多尝试次数，超过则标 failed。

@@ -122,13 +122,20 @@ app = FastAPI(
     version="0.1.0",
     description="企业知识库 RAG：BM25 关键词 + 向量语义混合检索，支持上百份文档批量入库与多用户并发问答。",
     lifespan=lifespan,
+    # 生产默认关闭 /docs 与 /openapi.json：接口拓扑属于信息泄露面，
+    # 需要时用 ENABLE_API_DOCS=true 单独打开（或加鉴权）。
+    docs_url="/docs" if (settings.app_env != "prod" or settings.enable_api_docs) else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if (settings.app_env != "prod" or settings.enable_api_docs) else None,
 )
 
 app.add_middleware(
     CORSMiddleware,
     # 白名单来自 CORS_ORIGINS（逗号分隔）；dev 未配置时为 ['*']
     allow_origins=settings.cors_origin_list,
-    allow_credentials=False,
+    # Cookie 方式需要 allow_credentials=True；但规范不允许 credentials + 通符 '*'
+    # 共存（浏览器会直接拒绝），所以 dev 通符场景下降级为不带 credentials。
+    allow_credentials=bool(settings.cors_origin_list and settings.cors_origin_list != ["*"]),
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=[REQUEST_ID_HEADER],

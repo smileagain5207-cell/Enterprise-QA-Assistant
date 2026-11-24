@@ -20,6 +20,8 @@ dependencies = [
     "pymupdf>=1.24.0",
     "markitdown[pdf,docx,xlsx,pptx]>=0.1.0",
     "prometheus-client>=0.20.0",
+    # S3 对象存储后端（boto3）——仅 STORAGE_BACKEND=s3 时才真正用到
+    "boto3>=1.34.0",
 ]
 
 [project.optional-dependencies]

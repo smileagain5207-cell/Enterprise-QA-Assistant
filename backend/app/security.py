@@ -48,17 +48,50 @@ def decode_token(token: str) -> dict:
 
 
 def _extract_token(request: Request) -> str:
-    """只从 Authorization 请求头取凭证。
+    """取登录凭证：优先 Authorization 头，其次 httpOnly Cookie。
 
-    不文持 `?token=`：token 会进 Nginx access log、浏览器历史与 Referer，等同泄露。
-    前端 SSE 已改用 fetch + header（非 EventSource），不需要 query 传参。
+    为什么不接受 `?token=`：token 会进 Nginx access log、浏览器历史、Referer，等同泄露。
+    为什么还保留 Bearer：脚本/CI/验证脚本/第三方集成用 Bearer 最方便，
+    放在前面保证“显式指定的凭证优先”，不会和浏览器 Cookie 互相干扰。
+    为什么推荐 Cookie：httpOnly 后 JS 读不到，XSS 偷不走（localStorage 一偷一个准）。
     """
     header = request.headers.get("Authorization", "")
     if header.lower().startswith("bearer "):
         token = header[7:].strip()
         if token:
             return token
+
+    if settings.auth_cookie_enabled:
+        cookie = request.cookies.get(settings.auth_cookie_name)
+        if cookie:
+            return cookie
+
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "缺少登录凭证")
+
+
+def set_auth_cookie(response, token: str) -> None:
+    """下发 httpOnly Cookie。
+
+    samesite=lax：前端与 API 同站不同端口属于 same-site，Lax 下仍会带上；
+    同时能挡住大部分 CSRF（跨站 POST 不会自动带 Cookie）。
+    """
+    if not settings.auth_cookie_enabled:
+        return
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=token,
+        max_age=settings.access_token_expire_minutes * 60,
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth_cookie_secure,
+        path="/",
+    )
+
+
+def clear_auth_cookie(response) -> None:
+    if not settings.auth_cookie_enabled:
+        return
+    response.delete_cookie(settings.auth_cookie_name, path="/")
 
 
 async def get_current_user(request: Request) -> dict:

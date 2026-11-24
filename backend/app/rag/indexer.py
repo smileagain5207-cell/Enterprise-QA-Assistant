@@ -10,6 +10,7 @@ import httpx
 
 from ..config import settings
 from ..db import get_pool
+from ..storage import resolve_path
 from .chunker import chunk_text
 from .embedder import EmbeddingError, get_embedder
 from .parser import parse_file
@@ -92,7 +93,7 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
     try:
         # ---------- 1. 解析 ----------
         await _set_progress(doc_id, status="parsing", stage="解析文档", progress=3, error=None)
-        parsed = await parse_file(doc["stored_path"])
+        parsed = await parse_file(resolve_path(doc["stored_path"]))
         text = parsed["text"]
         await _set_progress(doc_id, page_count=parsed["page_count"], char_count=len(text), parser=parsed["parser"])
 
