@@ -1,4 +1,7 @@
 .env
+# .env 的任何备份/变体都不得入库（含真实密钥），模板文件除外
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.pyc
