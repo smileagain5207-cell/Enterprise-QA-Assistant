@@ -102,6 +102,17 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        # 逆序关闭：先释持外部连接（LLM/rerank/embedding/缓存），再关 DB 池
+        from .cache import close as close_cache
+        from .rag.embedder import aclose as close_embedder
+        from .rag.generate import aclose as close_llm
+        from .rag.search import aclose as close_search
+
+        for closer in (close_llm, close_search, close_embedder, close_cache):
+            try:
+                await closer()
+            except Exception:  # noqa: BLE001
+                log.warning("关闭外部客户端失败", exc_info=True)
         await app.state.arq.aclose()
         await pool.close()
 

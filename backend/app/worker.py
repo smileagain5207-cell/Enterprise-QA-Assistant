@@ -24,7 +24,8 @@ log = logging.getLogger(__name__)
 
 
 async def process_document(ctx: dict, doc_id: str) -> str:
-    await index_document(uuid.UUID(doc_id))
+    # arq 把当前尝试次数放在 ctx['job_try']（从 1 开始）
+    await index_document(uuid.UUID(doc_id), attempt=int(ctx.get("job_try") or 1))
     return doc_id
 
 
@@ -37,8 +38,17 @@ async def startup(ctx: dict) -> None:
 
 
 async def shutdown(ctx: dict) -> None:
+    from .cache import close as close_cache
     from .db import get_pool
+    from .rag.embedder import aclose as close_embedder
+    from .rag.generate import aclose as close_llm
+    from .rag.search import aclose as close_search
 
+    for closer in (close_llm, close_search, close_embedder, close_cache):
+        try:
+            await closer()
+        except Exception:  # noqa: BLE001
+            pass
     try:
         await get_pool().close()
     except Exception:  # noqa: BLE001
@@ -54,7 +64,9 @@ class WorkerSettings:
     max_jobs = 2                 # 同时处理的文档数，避免打爆 embedding 配额
     job_timeout = 3600
     keep_result = 3600
-    max_tries = 2
+    # 重试次数由上层的 config.index_max_attempts 控制（indexer 里分类后 decide），
+    # 这里的 max_tries 只作为兜底，防止意外异常无限重试。
+    max_tries = 5
 
 
 if __name__ == "__main__":

@@ -76,6 +76,18 @@ class Settings(BaseSettings):
     rerank_model: str = ""
     rerank_top_n: int = 30
 
+    # ---- 检索缓存 / 并发 / 流式 ----
+    # 检索结果缓存 TTL（秒）；0 = 关闭缓存。文档增删会自动 bump 版本号使缓存失效。
+    search_cache_ttl: int = 300
+    # 检索是否让 BM25 与向量两路并行（各占一个连接）。连接池紧张时可关掉改串行复用单连接。
+    search_parallel: bool = True
+    # SSE 心跳间隔（秒）。LLM 首 token 可能很慢，中间代理通常 60s 无数据就断流。
+    sse_heartbeat_seconds: float = 15.0
+
+    # ---- 后台入库重试 ----
+    # 可重试错误（上游超时/限流/DB 抖动）最多尝试次数，超过则标 failed。
+    index_max_attempts: int = 3
+
     @property
     def uploads_path(self) -> str:
         import os

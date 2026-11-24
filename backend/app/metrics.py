@@ -23,6 +23,12 @@ SEARCH_TOTAL = Counter(
 SEARCH_LATENCY = Histogram(
     "kb_search_duration_seconds", "检索耗时（秒）", buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5)
 )
+SEARCH_CACHE = Counter(
+    "kb_search_cache_total", "检索缓存命中情况", ["result"]  # hit | miss | skip
+)
+SEARCH_PARALLEL = Counter(
+    "kb_search_conn_mode_total", "检索占用连接数模式", ["mode"]  # two_conn | one_conn
+)
 LLM_TOKENS = Counter(
     "kb_llm_tokens_total", "LLM token 用量", ["kind"]  # prompt | completion
 )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -28,11 +29,54 @@ class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: uuid.UUID | None = None
     top_k: int | None = Field(default=None, ge=1, le=20)
+    # 检索缩小条件（可选）：只在这几篇文档 / 这几种格式 / 这个部门内检索
+    doc_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
+    doc_ext: list[str] | None = Field(default=None, max_length=10)
+    department: str | None = Field(default=None, max_length=64)
+
+    def filters(self) -> dict | None:
+        f: dict = {}
+        if self.doc_ids:
+            f["doc_ids"] = [str(x) for x in self.doc_ids]
+        if self.doc_ext:
+            f["doc_ext"] = self.doc_ext
+        if self.department:
+            f["department"] = self.department
+        return f or None
 
 
 def _sse(event: str, data) -> str:
     payload = json.dumps(data, ensure_ascii=False)
     return f"event: {event}\ndata: {payload}\n\n"
+
+
+async def _with_heartbeat(source: AsyncIterator[str], interval: float) -> AsyncIterator[str]:
+    """给异步流加心跳：外部流 N 秒不出东西就发一条 SSE 注释行。
+
+    为什么用 `asyncio.wait` 而不是 `wait_for`：
+    `asyncio.wait_for` 超时会 **cancel** 内部协程，而被取消的 `anext()` 
+    会把生成器直接关掉，后面再也拿不到 token（流断）。`wait` 超时不会取消，
+    把未完成的 task 留着下一轮继续等，才能做到「只插入心跳、不影响取数」。
+
+    为什么发注释行（`: ping`）而不是命名事件：
+    EventSource 不会把注释行交给业务代码，前端无需处理，纯粹用于保活。
+    """
+    it = source.__aiter__()
+    pending: asyncio.Future | None = None
+    while True:
+        if pending is None:
+            pending = asyncio.ensure_future(anext(it))
+        done, _ = await asyncio.wait({pending}, timeout=interval)
+        if not done:
+            yield ": ping\n\n"
+            continue
+        try:
+            item = pending.result()
+        except StopAsyncIteration:
+            break
+        finally:
+            pending = None
+        yield item
 
 
 async def _history(pool, conversation_id: uuid.UUID, limit: int = 6) -> list[dict]:
@@ -99,7 +143,7 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
             import time as _time
 
             _t0 = _time.perf_counter()
-            rows = await hybrid_search(question, payload.top_k, user=user)
+            rows = await hybrid_search(question, payload.top_k, user=user, filters=payload.filters())
             _elapsed_ms = int((_time.perf_counter() - _t0) * 1000)
             citations = build_citations(rows)
             yield _sse("citations", {"items": citations})
@@ -182,7 +226,11 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         "X-Accel-Buffering": "no",
         "Connection": "keep-alive",
     }
-    return StreamingResponse(event_stream(), media_type="text/event-stream", headers=headers)
+    return StreamingResponse(
+        _with_heartbeat(event_stream(), settings.sse_heartbeat_seconds),
+        media_type="text/event-stream",
+        headers=headers,
+    )
 
 
 @router.get("/conversations")

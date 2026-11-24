@@ -148,3 +148,15 @@ async def warmup() -> None:
         log.info("Embedding 就绪：provider=%s dim=%d", settings.embedding_provider, len(vec))
     except Exception as exc:  # noqa: BLE001
         log.error("Embedding 预热失败（上传后会重试）：%s", exc)
+
+
+async def aclose() -> None:
+    """关闭进程内共享的 httpx 客户端（lifespan / worker shutdown 调用）。"""
+    global _embedder
+    client = getattr(_embedder, "_client", None)
+    if client is not None:
+        try:
+            await client.aclose()
+        except Exception:  # noqa: BLE001
+            log.debug("关闭 embedding 客户端失败", exc_info=True)
+        _embedder._client = None

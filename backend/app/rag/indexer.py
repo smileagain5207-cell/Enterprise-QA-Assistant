@@ -6,14 +6,39 @@ import asyncio
 import logging
 import uuid
 
+import httpx
+
 from ..config import settings
 from ..db import get_pool
 from .chunker import chunk_text
-from .embedder import get_embedder
+from .embedder import EmbeddingError, get_embedder
 from .parser import parse_file
-from .search import segment
+from .search import invalidate_cache, segment
 
 log = logging.getLogger(__name__)
+
+# 重试策略：区分「值得重试」与「重试也没用」。
+# 值得重试：上游 embedding 超时/限流/连接失败、数据库连接抖动（几分钟后可能自好）。
+# 不值得重试：文件格式不支持、文件损坏、维度配置错——重试只是再一次浪费配额。
+_RETRYABLE = (
+    httpx.TimeoutException,
+    httpx.TransportError,
+    EmbeddingError,
+    asyncio.TimeoutError,
+    ConnectionError,
+    OSError,
+)
+
+
+def is_retryable(exc: BaseException) -> bool:
+    if isinstance(exc, _RETRYABLE):
+        return True
+    # asyncpg 的连接类异常不一定继承内置 ConnectionError，用类名兜底
+    name = exc.__class__.__name__.lower()
+    module = exc.__class__.__module__ or ""
+    if module.startswith("asyncpg") and any(k in name for k in ("connection", "interface", "too many", "timeout")):
+        return True
+    return False
 
 _INSERT_SQL = """
 INSERT INTO chunks (doc_id, seq, heading, content, content_seg, page_from, page_to, embedding)
@@ -57,7 +82,7 @@ async def _set_progress(
     )
 
 
-async def index_document(doc_id: uuid.UUID) -> None:
+async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
     pool = get_pool()
     doc = await pool.fetchrow("SELECT * FROM documents WHERE id = $1", doc_id)
     if doc is None:
@@ -130,6 +155,8 @@ async def index_document(doc_id: uuid.UUID) -> None:
                 total,
             )
         log.info("文档入库完成：%s（%d 片）", doc["filename"], total)
+        # 新内容入索引，旧检索缓存立即失效（否则用户会继续看到过期结果）
+        await invalidate_cache()
 
     except Exception as exc:  # noqa: BLE001
         # 完整异常（可能含上游 API 返回体、URL、内网地址）只进日志；
@@ -137,10 +164,29 @@ async def index_document(doc_id: uuid.UUID) -> None:
         kind = exc.__class__.__name__
         message = str(exc) or kind
         log.exception("文档处理失败 %s：%s", doc["filename"], message)
+
+        # 可重试异常：不写 failed，抛出交给 ARQ 重试（带退避），避免用户看到假失败
+        if is_retryable(exc) and attempt < settings.index_max_attempts:
+            from arq import Retry
+
+            delay = min(30 * attempt, 300)  # 30s / 60s / ... 封顶 5 分钟
+            log.warning(
+                "文档 %s 因可重试错误（%s）排队重试（第 %d 次，%ds 后）",
+                doc["filename"], kind, attempt + 1, delay,
+            )
+            await _set_progress(
+                doc_id,
+                status="queued",
+                stage=f"等待重试（第 {attempt + 1} 次）",
+                error=None,
+                attempts=int(doc["attempts"]) + 1,
+            )
+            raise Retry(defer=delay) from exc
+
         await _set_progress(
             doc_id,
             status="failed",
-            stage="失败",
+            stage="失败" if not is_retryable(exc) else "重试次数已用尽",
             progress=0,
             error=f"处理失败（{kind}），请查看服务日志或联系管理员",
             attempts=int(doc["attempts"]) + 1,

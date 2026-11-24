@@ -297,6 +297,10 @@ async def delete_document(doc_id: uuid.UUID, request: Request, user: dict = Depe
     # chunks 由外键 ON DELETE CASCADE 清理
     await pool.execute("DELETE FROM documents WHERE id = $1", doc_id)
     remove_stored_file(row["stored_path"])
+    # 文档集合变了，检索缓存必须立即失效（否则还能搜到已删文档的片段）
+    from ..rag.search import invalidate_cache
+
+    await invalidate_cache()
     await audit_record(
         pool, action="delete", request=request, actor=user, target_type="document",
         target_id=doc_id, detail={"filename": row["filename"]},

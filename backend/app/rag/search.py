@@ -16,12 +16,45 @@ import asyncpg
 import httpx
 
 from ..acl import visibility_sql
+from ..cache import bump_version as _bump_cache
+from ..cache import get_json as _cache_get
+from ..cache import set_json as _cache_set
+from ..cache import version as _cache_version
 from ..config import settings
 from ..db import get_pool, score_fn, search_backend
-from ..metrics import SEARCH_LATENCY, SEARCH_TOTAL
+from ..metrics import SEARCH_CACHE, SEARCH_LATENCY, SEARCH_PARALLEL, SEARCH_TOTAL
 from .embedder import get_embedder
 
 log = logging.getLogger(__name__)
+
+# rerank 专用客户端（进程内单例），避免每次重排都重建连接
+_rerank_client: httpx.AsyncClient | None = None
+
+
+def _get_rerank_client() -> httpx.AsyncClient:
+    global _rerank_client
+    if _rerank_client is None:
+        _rerank_client = httpx.AsyncClient(
+            base_url=settings.rerank_base_url.rstrip("/"),
+            headers={"Authorization": f"Bearer {settings.rerank_api_key}"},
+            timeout=30.0,
+        )
+    return _rerank_client
+
+
+async def aclose() -> None:
+    global _rerank_client
+    if _rerank_client is not None:
+        try:
+            await _rerank_client.aclose()
+        except Exception:  # noqa: BLE001
+            log.debug("关闭 rerank 客户端失败", exc_info=True)
+        _rerank_client = None
+
+
+async def invalidate_cache() -> None:
+    """文档增/删/重建后调用，使所有检索缓存失效。"""
+    await _bump_cache()
 
 # Tantivy 查询语法里的特殊字符，直接透传会报 parse error
 _QUERY_SPECIAL = re.compile(r'[+\-=&|><!(){}\[\]^"~*?:\\/]')
@@ -61,8 +94,40 @@ def _acl_cond(start: int) -> str:
     return visibility_sql(f"${start}", f"${start+1}", f"${start+2}", prefix="d")
 
 
-async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int, user: dict | None) -> list[dict]:
+def _filter_cond(filters: dict | None, start: int) -> tuple[str, list]:
+    """把可选过滤条件拼成 SQL 片段 + 参数。start = 下一个占位符编号。
+
+    支持的键：doc_ids（限定几篇文档）、doc_ext（扩展名）、department（文档所属部门）。
+    注意：这些是「叠加在 ACL 之上」的缩小集合条件，不会放宽可见性。
+    """
+    if not filters:
+        return "", []
+    conds: list[str] = []
+    args: list = []
+    doc_ids = filters.get("doc_ids") or []
+    if doc_ids:
+        args.append([str(x) for x in doc_ids])
+        conds.append(f"c.doc_id = ANY(${start}::uuid[])")
+        start += 1
+    exts = filters.get("doc_ext") or []
+    if exts:
+        args.append([str(e).lower().lstrip(".") for e in exts])
+        conds.append(f"d.ext = ANY(${start}::text[])")
+        start += 1
+    dept = (filters.get("department") or "").strip()
+    if dept:
+        args.append(dept)
+        conds.append(f"d.department = ${start}")
+        start += 1
+    return (" AND " + " AND ".join(conds)) if conds else "", args
+
+
+async def _bm25_search(
+    conn: asyncpg.Connection, query: str, limit: int, user: dict | None, filters: dict | None = None
+) -> list[dict]:
     acl_args = _acl_args(user)
+    extra_sql, extra_args = _filter_cond(filters, 5)  # $5 起给过滤参数
+    limit_idx = 5 + len(extra_args)
     if search_backend() == "pg_search":
         # 关键：索引侧用 pdb.jieba 分词，检索侧也必须传「已分词」的串。
         # 否则整句中文会被当成一个 token，命中数为 0（关键词那一路等于废掉）。
@@ -71,11 +136,11 @@ async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int, user: d
             sql = (
                 f"SELECT {_SELECT_COLS}, {score_fn()}(c.id) AS score FROM chunks c "
                 "JOIN documents d ON d.id = c.doc_id "
-                f"WHERE c.content @@@ $1 AND {_acl_cond(2)} "
-                "ORDER BY score DESC LIMIT $5"
+                f"WHERE c.content @@@ $1 AND {_acl_cond(2)}{extra_sql} "
+                f"ORDER BY score DESC LIMIT ${limit_idx}"
             )
             try:
-                rows = await conn.fetch(sql, cleaned, *acl_args, limit)
+                rows = await conn.fetch(sql, cleaned, *acl_args, *extra_args, limit)
                 return [dict(r) for r in rows]
             except Exception as exc:  # noqa: BLE001
                 log.warning("pg_search 查询失败，本次回退 tsvector：%s", str(exc).splitlines()[0])
@@ -87,22 +152,30 @@ async def _bm25_search(conn: asyncpg.Connection, query: str, limit: int, user: d
         f"SELECT {_SELECT_COLS}, "
         "ts_rank_cd(to_tsvector('simple', c.content_seg), plainto_tsquery('simple', $1)) AS score "
         "FROM chunks c JOIN documents d ON d.id = c.doc_id "
-        f"WHERE to_tsvector('simple', c.content_seg) @@ plainto_tsquery('simple', $1) AND {_acl_cond(2)} "
-        "ORDER BY score DESC LIMIT $5"
+        f"WHERE to_tsvector('simple', c.content_seg) @@ plainto_tsquery('simple', $1) AND {_acl_cond(2)}{extra_sql} "
+        f"ORDER BY score DESC LIMIT ${limit_idx}"
     )
-    rows = await conn.fetch(sql, seg, *acl_args, limit)
+    rows = await conn.fetch(sql, seg, *acl_args, *extra_args, limit)
     return [dict(r) for r in rows]
 
 
-async def _vector_search(conn: asyncpg.Connection, vec_literal: str, limit: int, user: dict | None) -> list[dict]:
+async def _vector_search(
+    conn: asyncpg.Connection,
+    vec_literal: str,
+    limit: int,
+    user: dict | None,
+    filters: dict | None = None,
+) -> list[dict]:
     acl_args = _acl_args(user)
+    extra_sql, extra_args = _filter_cond(filters, 5)
+    limit_idx = 5 + len(extra_args)
     sql = (
         f"SELECT {_SELECT_COLS}, 1 - (c.embedding <=> $1::vector) AS score FROM chunks c "
         "JOIN documents d ON d.id = c.doc_id "
-        f"WHERE {_acl_cond(2)} "
-        "ORDER BY c.embedding <=> $1::vector LIMIT $5"
+        f"WHERE {_acl_cond(2)}{extra_sql} "
+        f"ORDER BY c.embedding <=> $1::vector LIMIT ${limit_idx}"
     )
-    rows = await conn.fetch(sql, vec_literal, *acl_args, limit)
+    rows = await conn.fetch(sql, vec_literal, *acl_args, *extra_args, limit)
     return [dict(r) for r in rows]
 
 
@@ -137,14 +210,9 @@ async def _rerank(query: str, candidates: list[dict], top_n: int) -> list[dict]:
         "return_documents": False,
     }
     try:
-        async with httpx.AsyncClient(
-            base_url=settings.rerank_base_url.rstrip("/"),
-            headers={"Authorization": f"Bearer {settings.rerank_api_key}"},
-            timeout=30.0,
-        ) as client:
-            resp = await client.post("/rerank", json=payload)
-            resp.raise_for_status()
-            results = resp.json().get("results", [])
+        resp = await _get_rerank_client().post("/rerank", json=payload)
+        resp.raise_for_status()
+        results = resp.json().get("results", [])
         ordered = []
         for item in sorted(results, key=lambda r: r.get("relevance_score", 0), reverse=True):
             idx = item.get("index")
@@ -158,8 +226,25 @@ async def _rerank(query: str, candidates: list[dict], top_n: int) -> list[dict]:
         return candidates
 
 
-async def hybrid_search(query: str, top_k_final: int | None = None, user: dict | None = None) -> list[dict]:
-    """返回融合后的切片列表（含文件名、命中来源、分数）。user 为空时 fail-closed 返回空。"""
+def _scope_key(user: dict | None) -> str:
+    """缓存隔离维度：可见性依赖 role/department/本人 id，三个都进 key，
+    否则 A 的检索结果会被缓存给 B（越权）。"""
+    if not user:
+        return "anon"
+    return f"{user.get('role')}|{user.get('id')}|{user.get('department') or 'default'}"
+
+
+async def hybrid_search(
+    query: str,
+    top_k_final: int | None = None,
+    user: dict | None = None,
+    filters: dict | None = None,
+) -> list[dict]:
+    """返回融合后的切片列表（含文件名、命中来源、分数）。user 为空时 fail-closed 返回空。
+
+    filters: 可选缩小条件（doc_ids / doc_ext / department），只叠加在 ACL 之上。
+    结果进 Redis 短期缓存（key 含可见性范围 + 缓存版本号，文档变更即失效）。
+    """
     if user is None:
         return []
     top_k_final = top_k_final or settings.top_k_final
@@ -167,18 +252,53 @@ async def hybrid_search(query: str, top_k_final: int | None = None, user: dict |
     if not query:
         return []
 
-    pool = get_pool()
+    import hashlib
+    import json
     import time
 
+    # ---- 缓存查 ----
+    cache_key: str | None = None
+    if settings.search_cache_ttl > 0:
+        ver = await _cache_version()
+        digest = hashlib.sha1(
+            json.dumps(
+                [query, top_k_final, _scope_key(user), filters or {}],
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+        cache_key = f"search:v{ver}:{digest}"
+        cached = await _cache_get(cache_key)
+        if cached is not None:
+            SEARCH_CACHE.labels("hit").inc()
+            return cached
+        SEARCH_CACHE.labels("miss").inc()
+    else:
+        SEARCH_CACHE.labels("skip").inc()
+
+    pool = get_pool()
     _t0 = time.perf_counter()
     vec_literal = _vec_literal(await get_embedder().embed_one(query))
 
-    async with pool.acquire() as conn_bm, pool.acquire() as conn_vec:
-        bm_res, vec_res = await asyncio.gather(
-            _bm25_search(conn_bm, query, settings.top_k_bm25, user),
-            _vector_search(conn_vec, vec_literal, settings.top_k_vector, user),
-            return_exceptions=True,
-        )
+    # ---- 连接占用：优先两连接并行；空闲连接不够就退化为单连接串行 ----
+    # 两路并行能省一半延迟，但高并发下会把连接池磨干（每请求占 2 条连接），
+    # 所以按池子当前空闲量动态选，而不是写死。
+    if settings.search_parallel and pool.get_idle_size() >= 2:
+        SEARCH_PARALLEL.labels("two_conn").inc()
+        async with pool.acquire() as conn_bm, pool.acquire() as conn_vec:
+            bm_res, vec_res = await asyncio.gather(
+                _bm25_search(conn_bm, query, settings.top_k_bm25, user, filters),
+                _vector_search(conn_vec, vec_literal, settings.top_k_vector, user, filters),
+                return_exceptions=True,
+            )
+    else:
+        SEARCH_PARALLEL.labels("one_conn").inc()
+        async with pool.acquire() as conn:
+            bm_res = await _safe(_bm25_search(conn, query, settings.top_k_bm25, user, filters))
+            vec_res = await _safe(
+                _vector_search(conn, vec_literal, settings.top_k_vector, user, filters)
+            )
 
     bm25_rows: list[dict] = []
     vector_rows: list[dict] = []
@@ -197,7 +317,6 @@ async def hybrid_search(query: str, top_k_final: int | None = None, user: dict |
         return []
 
     SEARCH_TOTAL.labels("hit").inc()
-    SEARCH_LATENCY.observe(time.perf_counter() - _t0)
 
     fused = _rrf_fuse(bm25_rows, vector_rows, settings.rrf_k)
     candidates = fused[: max(settings.rerank_top_n, top_k_final)]
@@ -221,7 +340,21 @@ async def hybrid_search(query: str, top_k_final: int | None = None, user: dict |
         row["filename"] = doc.get("filename", "未知文件")
         row["ext"] = doc.get("ext", "")
 
+    SEARCH_LATENCY.observe(time.perf_counter() - _t0)
+
+    # ---- 写缓存（doc_id 序列化为字符串，读回来要能用）----
+    if cache_key:
+        await _cache_set(cache_key, candidates, settings.search_cache_ttl)
+
     return candidates
+
+
+async def _safe(coro):
+    """单连接串行模式下不让单路异常拖垮另一路。"""
+    try:
+        return await coro
+    except Exception as exc:  # noqa: BLE001
+        return exc
 
 
 def build_citations(rows: list[dict]) -> list[dict]:
