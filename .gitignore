@@ -11,3 +11,5 @@ dist/
 .DS_Store
 data/
 *.log
+# 备份产物不入库（含数据库 dump 与上传原文，体积大且含业务数据）
+backups/
