@@ -44,6 +44,13 @@ DOCS_BY_STATUS = Gauge(
 AUDIT_EVENTS = Counter(
     "kb_audit_events_total", "审计事件数", ["action", "ok"]
 )
+COMPUTE_RUNS = Counter(
+    "kb_compute_runs_total", "代码/表达式执行次数", ["path", "result"]
+)  # path: expr|sandbox; result: ok|rejected|blocked|timeout|oom|error
+COMPUTE_LATENCY = Histogram(
+    "kb_compute_duration_seconds", "计算执行耗时（秒）", ["path"],
+    buckets=(0.001, 0.005, 0.05, 0.25, 0.5, 1, 2.5, 5, 10, 30),
+)
 
 
 def _route_label(request) -> str:

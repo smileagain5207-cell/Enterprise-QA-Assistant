@@ -58,6 +58,12 @@ backend/app
 ├── rag/indexer.py     入库流水线（带进度落库）
 ├── rag/search.py      混合检索 + RRF + 重排
 ├── rag/generate.py    提示词组装 + 流式生成
+├── compute/expr.py    第一级：纯算术表达式求值（AST 白名单，不起容器）
+├── compute/policy.py  进容器前的静态筛子（AST 白名单，**不是**安全边界）
+├── compute/executor.py 第二级：一次性容器隔离执行（四道门）
+├── compute/service.py 两级编排 + 指标（path=expr|sandbox）
+├── compute/tool.py    run_compute 的 function calling schema（接 agent 用）
+├── api/compute.py     计算接口（登录 / 限流 / 审计）
 └── worker.py          ARQ worker
 ```
 
@@ -192,6 +198,51 @@ HF_ENDPOINT=https://hf-mirror.com   # 国内网络
 | GET | `/api/conversations` | 会话列表 |
 | GET | `/api/conversations/{id}` | 会话消息 |
 | GET | `/api/stats` | 知识库统计、当前检索后端 |
+| POST | `/api/compute/run` | 计算执行（两级：纯表达式 → 容器），登录 + 限流 + 审计 |
+| GET | `/api/compute/limits` | 当前计算的硬限额（内存/CPU/PID/超时/输出上限） |
+| GET | `/api/compute/health` | 执行层健康：Docker 是否可用、镜像、runtime |
+
+## 代码执行层（两级计算，`app/compute/`）
+
+模型算不准，但模型能写对代码。所以给它的不是「自己算」的权限，而是「提一个计算方案，由执行层把数算准」。
+
+```
+表达式（四则/取整）──► 进程内 AST 求值        0 ms      不起容器
+        │ 不是纯算术
+        ▼
+静态策略（AST 白名单）──► 命中则直接拒绝        0 ms      不起容器
+        │ 通过
+        ▼
+一次性容器执行 ──────────────────────────────── ≈ 700 ms   四道门：
+   network=none / read-only + 32MB noexec tmpfs /
+   user=65534 + cap_drop=ALL + no-new-privileges /
+   mem=256m / 0.5 core / pids=64 + wall-clock 超时 SIGKILL
+```
+
+**为什么先问「需不需要执行代码」再谈隔离**：文档问答里「这几项加起来多少」占绝大多数，它们只需要四则运算；
+把这些也丢进容器，等于拿 700ms 去换一个不存在的安全性，而且评审会当场问住：「算个加法为什么要起容器？」
+
+实测（真实容器）：
+
+| 场景 | 走的路径 | 结果 | 耗时 |
+|---|---|---|---|
+| `(128400 + 96000) * 0.06` | expr | 13464.0 | **0 ms** |
+| 读 `DATA` 算总额与税额 | sandbox | exit=0，`{"total": 297900.5, ...}` | 704 ms |
+| `import os` + 删文件 | 静态策略 | 拦截，`violations=[import]` | **0 ms** |
+| `random._os` 绕过策略后读 `/etc/shadow` | sandbox | `BLOCKED PermissionError` | 875 ms |
+| `while True: pass` | sandbox | `timed_out=True`，exit=137 | 1344 ms |
+| 内存炸弹 | sandbox | `oom=True`，exit=137 | 1202 ms |
+
+> 第 4 行是这个模块的重点：`random` 模块自己 `import os`，所以 `random._os` 是完整的 os 模块，
+> AST 白名单**一条违规都报不出来**（`tests/test_compute_policy.py` 里有一条「应当放行」的用例钉住它）。
+> 真正的边界在容器 —— 这类代码必须由执行层兜住，而不是指望静态检查。
+
+部署注意：API 跑在容器里时，要让它创建兄弟容器必须挂 `docker.sock`，而**挂了 socket ≈ 宿主 root**。
+所以这件事做成了显式开关：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.compute.yml up -d
+```
 
 ## 并发与容量（100 用户场景）
 

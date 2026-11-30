@@ -118,6 +118,26 @@ class Settings(BaseSettings):
     # 可重试错误（上游超时/限流/DB 抖动）最多尝试次数，超过则标 failed。
     index_max_attempts: int = 3
 
+    # ---- 计算执行（模型生成的表达式 / 代码）----
+    # 关了不影响问答；开着但环境里没有 Docker 时，API 返回 503 并提示原因。
+    compute_enabled: bool = True
+    compute_sandbox_image: str = "python:3.12-slim"
+    # 装了 gVisor 后可填 runsc，容器加固参数一行不改；未装则留空走默认 runc
+    compute_sandbox_runtime: str = ""
+    compute_memory_mb: int = 256
+    compute_nano_cpus: int = 500_000_000          # 0.5 core
+    compute_pids_limit: int = 64
+    compute_default_timeout_ms: int = 5_000
+    compute_max_timeout_ms: int = 30_000
+    compute_max_code_bytes: int = 32 * 1024
+    compute_max_stdout_bytes: int = 64 * 1024
+    compute_max_stderr_bytes: int = 2 * 1024
+    # 每用户每窗口的调用次数（内存实现，与登录限流同一套滑动窗口）
+    compute_rate_limit: int = 20
+    compute_rate_window_seconds: int = 60
+    # 进程内并发上限（容器很重，不跟着 LLM 并发数走）
+    compute_max_concurrency: int = 2
+
     @property
     def uploads_path(self) -> str:
         import os

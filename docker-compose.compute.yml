@@ -1,0 +1,31 @@
+# 代码执行层（compute/）的部署覆盖文件。
+#
+# 为什么单独一个文件，而不是写进 docker-compose.yml：
+#   要让 api 容器能够创建「兄弟容器」（隔离执行用户代码），必须把宿主 Docker 的 socket
+#   挂进 api 容器。**挂了 socket 的容器 ≈ 拥有宿主 root**（可以直接起特权容器逃逸），
+#   所以这个开关不能被默认打开，只能显式加 -f 启用。
+#
+#   安全上更彻底的三种做法（本仓库没做，按需演进）：
+#     1. 把 compute 拆成独立服务，只有它有 socket，api 通过内网 RPC 调它；
+#     2. 把 api 直接跑在宿主（不经容器），由宿主 docker 起一次性沙箱；
+#     3. 用远端沙箱服务（E2B / 私有化 Firecracker 集群），本机完全不碰 docker。
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f docker-compose.compute.yml up -d
+#
+# 若宿主是 Docker Desktop（Windows/macOS），套接字路径见下方注释。
+
+services:
+  api:
+    environment:
+      COMPUTE_ENABLED: "true"
+    volumes:
+      - appdata:/data
+      # Linux 宿主：/var/run/docker.sock
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Docker Desktop（Windows）：用命名管道（需 Docker Desktop 设置里开启，
+      # 且注意 compose 对 Windows 管道路径的转义，通常写 //./pipe/docker_engine）
+      # - //./pipe/docker_engine://./pipe/docker_engine
+    # 沙箱容器由宿主 daemon 创建，网络为 none、根只读，不依赖 api 容器的网络命名空间
+    group_add:
+      - "0"
