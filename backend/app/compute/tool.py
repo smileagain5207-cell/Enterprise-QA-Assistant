@@ -72,21 +72,53 @@ async def run_compute(code: str, data: Any = None, timeout_ms: int = 5000) -> di
 
 
 def dispatch(name: str, arguments: dict) -> dict:
-    """同步分派（agent 循环里拿到 tool_call 直接丢进来）。"""
+    """同步分派（脚本/同步场景用；异步链路请用 adispatch）。"""
     if name != TOOL_NAME:
         return {"error": f"unknown tool: {name}"}
     return asyncio.run(run_compute(**arguments))
 
 
+async def adispatch(name: str, arguments: Any) -> dict:
+    """异步分派（agent 循环里用）。arguments 可以是已解析好的 dict，也可以是 JSON 字符串。"""
+    if name != TOOL_NAME:
+        return {"error": "unknown_tool", "detail": f"没有名为 {name} 的工具"}
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except json.JSONDecodeError as exc:
+            return {"error": "bad_arguments", "detail": f"参数不是合法 JSON：{exc}"}
+    if not isinstance(arguments, dict):
+        return {"error": "bad_arguments", "detail": "参数必须是对象"}
+    code = arguments.get("code")
+    if not isinstance(code, str) or not code.strip():
+        return {"error": "bad_arguments", "detail": "缺少 code"}
+    try:
+        return await run_compute(
+            code=code,
+            data=arguments.get("data"),
+            timeout_ms=int(arguments.get("timeout_ms") or 5000),
+        )
+    except (TypeError, ValueError) as exc:
+        return {"error": "bad_arguments", "detail": str(exc)}
+
+
 def tool_result_message(result: dict) -> str:
-    """把执行结果压成回灌给模型的一行 JSON（只带模型需要看的字段）。"""
-    return json.dumps(
-        {
-            "path": result.get("path"),
-            "stdout": result.get("stdout", "")[:4000],
-            "exit_code": result.get("exit_code"),
-            "timed_out": result.get("timed_out", False),
-            "stderr": (result.get("stderr") or "")[:500],
-        },
-        ensure_ascii=False,
-    )
+    """把执行结果压成回灌给模型的一行 JSON（只带模型需要看的字段）。
+
+    两个分支都要带「结果本体」：
+      * 表达式快路径的值在 `value`（没有 stdout）；
+      * 容器路径的值在 `stdout`。
+    只带 stdout 会让模型在表达式路径上收到空输出，白白丢掉算好的数。
+    """
+    payload = {
+        "path": result.get("path"),
+        "value": result.get("value"),
+        "stdout": (result.get("stdout") or "")[:4000],
+        "exit_code": result.get("exit_code"),
+        "timed_out": result.get("timed_out", False),
+        "stderr": (result.get("stderr") or "")[:500],
+    }
+    if result.get("error"):
+        payload["error"] = result["error"]
+        payload["detail"] = result.get("detail")
+    return json.dumps(payload, ensure_ascii=False)

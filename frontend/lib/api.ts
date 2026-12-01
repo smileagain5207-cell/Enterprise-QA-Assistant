@@ -47,6 +47,20 @@ export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  tools?: ToolTrace[];
+};
+
+/** 一次工具调用（后端 tool_start + tool_result 合并后的展示形态） */
+export type ToolTrace = {
+  name: string;
+  /** expr = 进程内算术；sandbox = 容器执行；error = 未执行 */
+  path?: string;
+  duration_ms?: number;
+  ok?: boolean;
+  value?: unknown;
+  stdout?: string;
+  error?: string;
+  pending?: boolean;
 };
 
 export type Conversation = {
@@ -231,6 +245,19 @@ export type StreamEvent =
   | { type: "meta"; conversation_id: string }
   | { type: "citations"; items: Citation[] }
   | { type: "token"; t: string }
+  | { type: "tool_start"; name: string; args_preview: string; round: number }
+  | {
+      type: "tool_result";
+      name: string;
+      path: string;
+      duration_ms: number;
+      ok: boolean;
+      value?: unknown;
+      stdout?: string;
+      error?: string;
+      round: number;
+    }
+  | { type: "warnings"; code?: string; message?: string; invalid_refs?: number[]; n_citations?: number }
   | { type: "done"; conversation_id: string }
   | { type: "error"; message: string };
 
@@ -299,6 +326,33 @@ export async function streamChat(
       if (eventName === "meta") onEvent({ type: "meta", conversation_id: payload.conversation_id });
       else if (eventName === "citations") onEvent({ type: "citations", items: payload.items ?? [] });
       else if (eventName === "token") onEvent({ type: "token", t: payload.t ?? "" });
+      else if (eventName === "tool_start")
+        onEvent({
+          type: "tool_start",
+          name: payload.name ?? "",
+          args_preview: payload.args_preview ?? "",
+          round: payload.round ?? 1,
+        });
+      else if (eventName === "tool_result")
+        onEvent({
+          type: "tool_result",
+          name: payload.name ?? "",
+          path: payload.path ?? "error",
+          duration_ms: payload.duration_ms ?? 0,
+          ok: payload.ok ?? false,
+          value: payload.value,
+          stdout: payload.stdout ?? "",
+          error: payload.error ?? "",
+          round: payload.round ?? 1,
+        });
+      else if (eventName === "warnings")
+        onEvent({
+          type: "warnings",
+          code: payload.code,
+          message: payload.message,
+          invalid_refs: payload.invalid_refs,
+          n_citations: payload.n_citations,
+        });
       else if (eventName === "done") onEvent({ type: "done", conversation_id: payload.conversation_id });
       else if (eventName === "error") onEvent({ type: "error", message: payload.message ?? "未知错误" });
     }

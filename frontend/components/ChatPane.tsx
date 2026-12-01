@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, streamChat, type ChatMessage, type Citation } from "@/lib/api";import Markdown from "./Markdown";
+import { api, streamChat, type ChatMessage, type Citation, type ToolTrace } from "@/lib/api";
+import Markdown from "./Markdown";
 
 type Props = {
   conversationId: string | null;
@@ -22,6 +23,8 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
+  // 工具链路的告警（上游不支持 tools / 轮次用尽），不当作错误弹红字
+  const [notice, setNotice] = useState("");
   // 反馈状态：key = 消息 id（无 id 的历史/新消息用序号）
   const [feedback, setFeedback] = useState<Record<string, 1 | -1>>({});
   const [commentFor, setCommentFor] = useState<string | null>(null);
@@ -102,9 +105,10 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
     setMessages((prev) => [
       ...prev,
       { role: "user", content: question },
-      { role: "assistant", content: "", citations: [] },
+      { role: "assistant", content: "", citations: [], tools: [] },
     ]);
     setStreaming(true);
+    setNotice("");
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -128,6 +132,38 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
             case "token": {
               const piece = evt.t;
               patchLast((msg) => ({ ...msg, content: msg.content + piece }));
+              break;
+            }
+            case "tool_start": {
+              const name = evt.name;
+              patchLast((msg) => ({
+                ...msg,
+                tools: [...(msg.tools ?? []), { name, pending: true }],
+              }));
+              break;
+            }
+            case "tool_result": {
+              const step: ToolTrace = {
+                name: evt.name,
+                path: evt.path,
+                duration_ms: evt.duration_ms,
+                ok: evt.ok,
+                value: evt.value,
+                stdout: evt.stdout,
+                error: evt.error,
+              };
+              // 用结果填掉最近一条待定项；没有待定项（比如服务重启）则直接追加
+              patchLast((msg) => {
+                const list = [...(msg.tools ?? [])];
+                const idx = list.map((t) => !!t.pending).lastIndexOf(true);
+                if (idx >= 0) list[idx] = step;
+                else list.push(step);
+                return { ...msg, tools: list };
+              });
+              break;
+            }
+            case "warnings": {
+              if (evt.message) setNotice(evt.message);
               break;
             }
             case "error":
@@ -191,6 +227,7 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
                         AI
                       </div>
                       <div className="min-w-0 flex-1">
+                        {!!msg.tools?.length && <ToolTraceList tools={msg.tools} />}
                         <div className="card px-4 py-3">
                           {msg.content ? (
                             <Markdown
@@ -292,6 +329,11 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
                 </div>
               ))}
 
+              {notice && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  {notice}
+                </div>
+              )}
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                   {error}
@@ -382,6 +424,60 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
           <p className="mt-2 text-[11px] text-ink-400">仅展示前 300 字，完整内容可在知识库中查看</p>
         </aside>
       )}
+    </div>
+  );
+}
+
+/**
+ * 工具调用轨迹。
+ *
+ * 不把「计算结果」当装饰：它是用户判断这个数字能不能信的依据，
+ * 所以要写清走了哪条路径（expr = 进程内算术，sandbox = 隔离容器）、耗时、成败。
+ */
+function ToolTraceList({ tools }: { tools: ToolTrace[] }) {
+  return (
+    <div className="mb-2 space-y-1">
+      {tools.map((tool, i) => {
+        const label = tool.pending
+          ? "正在计算"
+          : tool.ok === false
+            ? "计算未完成"
+            : "已计算";
+        const badge =
+          tool.path === "expr" ? "进程内" : tool.path === "sandbox" ? "隔离容器" : tool.path ?? "";
+        const resultText = tool.pending
+          ? ""
+          : tool.error ||
+            (tool.value !== undefined && tool.value !== null
+              ? String(tool.value)
+              : (tool.stdout ?? "").trim().slice(0, 160));
+        return (
+          <div
+            key={`${tool.name}-${i}`}
+            className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-xs ${
+              tool.pending
+                ? "border-ink-200 bg-ink-50 text-ink-500"
+                : tool.ok === false
+                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+            }`}
+          >
+            <span className="font-medium">
+              {tool.pending ? `${label}` : `${label} · ${tool.name}`}
+              {tool.pending && <span className="animate-blink">…</span>}
+            </span>
+            {!!badge && !tool.pending && <span className="text-ink-400">{badge}</span>}
+            {!!tool.duration_ms && !tool.pending && (
+              <span className="text-ink-400">{tool.duration_ms}ms</span>
+            )}
+            {!!resultText && (
+              <code className="max-w-full truncate rounded bg-white/70 px-1.5 py-0.5 text-[11px] text-ink-700">
+                {resultText}
+              </code>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

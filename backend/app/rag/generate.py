@@ -88,36 +88,45 @@ def build_messages(question: str, rows: list[dict], history: list[dict] | None =
     return messages
 
 
-async def stream_answer(
+async def stream_chat(
     messages: list[dict],
+    tools: list[dict] | None = None,
     on_usage: Callable[[dict], None] | None = None,
-) -> AsyncIterator[str]:
-    """流式产出回答文本片段。
+) -> AsyncIterator[dict]:
+    """流式对话，产出结构化事件（带 tool 时用它，不带时用 stream_answer）。
 
-    on_usage: 可选回调，收到 OpenAI 兼容接口的 usage 字段（需 stream_options.include_usage）。
-    上游不返回 usage 时不会调用（此时只统计字数，不估算 token）。
+    事件形状：
+        {"type": "content", "text": "..."}
+        {"type": "tool_calls", "calls": [{"id", "name", "arguments"}]}
 
-    复用进程内单例 httpx.AsyncClient：每次问答新建客户端意味着每次都要
-    重做 TCP + TLS 握手（上游 LLM 往往在境外/跨云），并发高时还会耗尽本地端口。
+    为什么要单独解析 tool_calls：OpenAI 兼容接口把一次工具调用拆成多个 chunk，
+    `arguments` 是**字符串分片**（一个 JSON 被切成 "{\"co", "de\": ", "1}"），按 index 拼完才是合法 JSON。
+    拼错了模型会收到非法参数、整轮失败，所以这里单独抽出来。
     """
     if not settings.llm_base_url or not settings.llm_api_key:
         raise RuntimeError("未配置 LLM_BASE_URL / LLM_API_KEY")
 
-    payload = {
+    payload: dict = {
         "model": settings.llm_model,
         "messages": messages,
         "temperature": settings.llm_temperature,
         "max_tokens": settings.llm_max_tokens,
         "stream": True,
-        # 让 OpenAI 兼容接口在最后一个 chunk 返回 usage（DeepSeek/硅基流动均支持）
         "stream_options": {"include_usage": True},
     }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+        # 有些兼容层靠这个字段决定是否真的允许并行调用；不传时行为不一
+        payload["parallel_tool_calls"] = False
+
     url = settings.llm_base_url.rstrip("/") + "/chat/completions"
     headers = {
         "Authorization": f"Bearer {settings.llm_api_key}",
         "Content-Type": "application/json",
     }
 
+    acc: dict[int, dict] = {}
     async with llm_semaphore():
         client = _get_client()
         async with client.stream("POST", url, json=payload, headers=headers) as resp:
@@ -147,7 +156,45 @@ async def stream_answer(
                 delta = choices[0].get("delta") or {}
                 piece = delta.get("content")
                 if piece:
-                    yield piece
+                    yield {"type": "content", "text": piece}
+                for tc in delta.get("tool_calls") or []:
+                    merge_tool_delta(acc, tc)
+
+    if acc:
+        yield {"type": "tool_calls", "calls": [acc[i] for i in sorted(acc)]}
+
+
+def merge_tool_delta(acc: dict[int, dict], tc: dict) -> None:
+    """把一个 tool_calls 增量合并到累加器（纯函数，单独测）。
+
+    按 index 归位：name 只在首个分片出现，arguments 分多片到达。
+    """
+    idx = tc.get("index", 0)
+    slot = acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+    if tc.get("id"):
+        slot["id"] = tc["id"]
+    fn = tc.get("function") or {}
+    if fn.get("name"):
+        slot["name"] = fn["name"]
+    if fn.get("arguments"):
+        slot["arguments"] += fn["arguments"]
+
+
+async def stream_answer(
+    messages: list[dict],
+    on_usage: Callable[[dict], None] | None = None,
+) -> AsyncIterator[str]:
+    """流式产出回答文本片段（不带工具的简单场景）。
+
+    on_usage: 可选回调，收到 OpenAI 兼容接口的 usage 字段（需 stream_options.include_usage）。
+    上游不返回 usage 时不会调用（此时只统计字数，不估算 token）。
+
+    复用进程内单例 httpx.AsyncClient：每次问答新建客户端意味着每次都要
+    重做 TCP + TLS 握手（上游 LLM 往往在境外/跨云），并发高时还会耗尽本地端口。
+    """
+    async for evt in stream_chat(messages, tools=None, on_usage=on_usage):
+        if evt["type"] == "content":
+            yield evt["text"]
 
 
 async def complete_answer(messages: list[dict]) -> str:

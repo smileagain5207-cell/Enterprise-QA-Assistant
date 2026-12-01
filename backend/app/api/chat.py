@@ -16,8 +16,9 @@ from ..audit import record as audit_record
 from ..config import settings
 from ..errors import public_message, request_id_of
 from ..metrics import LLM_TOKENS
+from ..rag.agent import answer_stream, tool_audit_detail
 from ..rag.citecheck import check_refs
-from ..rag.generate import build_messages, no_context_answer, rewrite_query, stream_answer
+from ..rag.generate import no_context_answer, rewrite_query
 from ..rag.search import build_citations, hybrid_search
 from ..security import get_current_user
 
@@ -166,10 +167,49 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 answer_parts.append(text)
                 yield _sse("token", {"t": text})
             else:
-                messages = build_messages(question, rows, history)
-                async for piece in stream_answer(messages, on_usage=_on_usage):
-                    answer_parts.append(piece)
-                    yield _sse("token", {"t": piece})
+                # 带工具生成：模型自己决定要不要调 run_compute 把数算准。
+                # tool_start / tool_result 两个事件前端用来显示「正在计算 → 结果」，
+                # 也用来向用户证明这个数字是算出来的，不是模型猜的。
+                tool_calls: list[dict] = []
+
+                def _on_tool(payload: dict) -> None:
+                    tool_calls.append(payload)
+
+                async for evt in answer_stream(
+                    question, rows, history, on_usage=_on_usage, on_tool=_on_tool
+                ):
+                    kind = evt.get("type")
+                    if kind == "token":
+                        answer_parts.append(evt["t"])
+                        yield _sse("token", {"t": evt["t"]})
+                    elif kind == "tool_start":
+                        yield _sse("tool_start", {
+                            "name": evt["name"], "args_preview": evt["args_preview"],
+                            "round": evt["round"],
+                        })
+                    elif kind == "tool_result":
+                        yield _sse("tool_result", {
+                            "name": evt["name"], "path": evt["path"],
+                            "duration_ms": evt["duration_ms"], "ok": evt["ok"],
+                            "value": evt["value"], "stdout": evt["stdout"],
+                            "error": evt["error"], "round": evt["round"],
+                        })
+                    elif kind == "warning":
+                        yield _sse("warnings", {"code": evt.get("code"), "message": evt.get("message")})
+
+                if tool_calls:
+                    # 工具调用也进审计：谁在什么会话里让服务器跑了代码、跑了几次
+                    try:
+                        await audit_record(
+                            pool, action="compute", request=request, actor=user,
+                            target_type="conversation", target_id=conversation_id,
+                            detail={
+                                "source": "chat",
+                                "calls": [tool_audit_detail(p) for p in tool_calls],
+                            },
+                        )
+                    except Exception:  # noqa: BLE001
+                        log.warning("工具调用审计失败", exc_info=True)
 
             # 引用编号校验：模型可能写出超出范围的 [7]（只有 6 条资料）。
             # 流式已发出的 token 改不了，但要把事实告诉前端并留下记录。

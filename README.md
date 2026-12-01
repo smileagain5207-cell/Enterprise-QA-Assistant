@@ -63,6 +63,8 @@ backend/app
 ├── compute/executor.py 第二级：一次性容器隔离执行（四道门）
 ├── compute/service.py 两级编排 + 指标（path=expr|sandbox）
 ├── compute/tool.py    run_compute 的 function calling schema（接 agent 用）
+├── compute/...        见下方「代码执行层」
+├── rag/agent.py       工具循环：模型决定要不要算，算完回灌再生成（最多 2 轮）
 ├── api/compute.py     计算接口（登录 / 限流 / 审计）
 └── worker.py          ARQ worker
 ```
@@ -194,7 +196,7 @@ HF_ENDPOINT=https://hf-mirror.com   # 国内网络
 | GET | `/api/documents/{id}/chunks` | 切片预览 |
 | POST | `/api/documents/{id}/reindex` | 重建索引 |
 | DELETE | `/api/documents/{id}` | 删除文档及切片 |
-| POST | `/api/chat` | SSE 流式问答（`event: meta/citations/token/done/error`） |
+| POST | `/api/chat` | SSE 流式问答（`event: meta/citations/token/tool_start/tool_result/warnings/done/error`） |
 | GET | `/api/conversations` | 会话列表 |
 | GET | `/api/conversations/{id}` | 会话消息 |
 | GET | `/api/stats` | 知识库统计、当前检索后端 |
@@ -242,6 +244,48 @@ HF_ENDPOINT=https://hf-mirror.com   # 国内网络
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.compute.yml up -d
+```
+
+### 问答链路里怎么用它（`app/rag/agent.py`）
+
+检索完不直接生成，而是给模型一份工具清单，由它自己决定要不要算：
+
+```
+检索资料 → 生成(带 tools) ──有 tool_calls──► 执行 compute ──结果回灌──┐
+              ▲                                                    │
+              └──────────────── 再生成一次（最多 2 轮）◄─────────────┘
+```
+
+几个刻意的约束：
+
+- **最多 2 轮**：一轮改正机会够用（参数写错、少个 `round()`）；再往上加只拉长首字延迟，
+  还会把「反复调工具也算不对」这种本该暴露的问题盖住。到达上限就停，并告知前端。
+- **工具失败不抛错**：超时/OOM/策略拒绝都作为 `tool` 消息回灌给模型，让它选择重试或说明。
+  问答不能因为一次计算失败就挂掉。
+- **上游不支持 tools 就降级**：兼容层直接 400 时摘掉工具重试，并推一个 `warnings` 事件。
+- **`tool_calls` 要按 index 拼**：上游把一次调用切成多个 chunk，`arguments` 是字符串分片，
+  拼错了模型收到的就是非法 JSON —— 这段单独抽成了 `merge_tool_delta()` 并有单测。
+
+SSE 新增两个事件，前端用它证明「这个数字是算出来的」：
+```jsonc
+// 开始算
+event: tool_start
+data: {"name":"run_compute","args_preview":"{\"code\": \"(128400 + 96000) * 0.06\"}","round":1}
+
+// 算完了：path=expr 是进程内算术（0ms），path=sandbox 是容器里跑
+// （注：JSON 里不能写注释，这里只是为了说明字段含义）
+event: tool_result
+data: {"name":"run_compute","path":"expr","duration_ms":0,"ok":true,"value":13464.0}
+```
+
+不用真模型也能验证整条链路（假上游 + 真解析 + 真执行）：
+
+```bash
+python scripts/agent_tool_demo.py
+# [token]       我算一下。
+# [tool_start]  run_compute  args={"code": "(128400 + 96000) * 0.06"}  round=1
+# [tool_result] path=expr ok=True 0ms value=13464.0
+# [token]       两项合计的税额是 13464.0 元。
 ```
 
 ## 并发与容量（100 用户场景）
