@@ -16,3 +16,6 @@ data/
 *.log
 # 备份产物不入库（含数据库 dump 与上传原文，体积大且含业务数据）
 backups/
+
+# 本地旧副本（远端已有同一份历史，避免重复提交）
+Enterprise-QA-Assistant/
