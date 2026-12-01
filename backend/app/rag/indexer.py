@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from pathlib import Path
 
 import httpx
 
@@ -29,6 +30,44 @@ _RETRYABLE = (
     ConnectionError,
     OSError,
 )
+
+
+RATE_SUFFIXES = {".xlsx", ".xlsm", ".pdf"}
+
+
+async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
+    """表格类文件额外跑一道结构化；返回要并入检索的文本。
+
+    为什么失败不影响主流程：结构化解析依赖版式推断，遇到没见过的模板
+    应该退化成「普通文档检索」而不是让整份文件失败。
+    """
+    suffix = Path(doc["filename"]).suffix.lower()
+    if suffix not in RATE_SUFFIXES:
+        return []
+
+    from ..tables.service import parse_rate_file
+    from ..tables.store import save_rate_result
+
+    try:
+        result = await asyncio.to_thread(parse_rate_file, resolve_path(doc["stored_path"]))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("表格结构化失败，降级为纯文本检索 %s：%s", doc["filename"], exc)
+        return []
+
+    if not result.tables:
+        return []
+
+    try:
+        await save_rate_result(pool, doc["id"], result)
+    except Exception:  # noqa: BLE001
+        log.warning("结构化结果落库失败 %s", doc["filename"], exc_info=True)
+
+    m = result.metrics()
+    log.info(
+        "表格结构化 %s：%d 张表 / %d 条 / error %d / needs_review=%s",
+        doc["filename"], m["tables"], m["records"], m["errors"], m["needs_review"],
+    )
+    return result.texts
 
 
 def is_retryable(exc: BaseException) -> bool:
@@ -109,6 +148,22 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
         )
         if not chunks:
             raise RuntimeError("切分结果为空（文档内容可能过短）")
+
+        # ---------- 2.5 表格结构化（仅表格类文件；失败不影响主流程）----------
+        rate_texts = await _index_rate_tables(pool, doc, chunks)
+        if rate_texts:
+            base_seq = len(chunks)
+            for i, content in enumerate(rate_texts):
+                chunks.append(
+                    {
+                        "seq": base_seq + i,
+                        "heading": "结构化运价表",
+                        "content": content,
+                        "page_from": None,
+                        "page_to": None,
+                    }
+                )
+
         total = len(chunks)
         log.info("文档 %s 切分为 %d 片", doc["filename"], total)
 

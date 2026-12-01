@@ -65,6 +65,14 @@ backend/app
 ├── compute/tool.py    run_compute 的 function calling schema（接 agent 用）
 ├── compute/...        见下方「代码执行层」
 ├── rag/agent.py       工具循环：模型决定要不要算，算完回灌再生成（最多 2 轮）
+├── tables/xlsx_loader.py  xlsx 读取：合并拓扑 + 公式原文 + 缓存值
+├── tables/pdf_loader.py   pdfplumber 抽带 bbox 的表格
+├── tables/reconstruct.py  合并填充 / 多层表头扁平化 / 透视转二维 / 特殊行识别
+├── tables/roles.py        列角色映射 + 箱型归一化
+├── tables/knowledge.py    船司/港口别名词典（表里没写的从标题/文件名认回）
+├── tables/schema.py       运价 JSON schema + 校验（合计勾稽/公式/区间）
+├── tables/build.py        条目组装 + provenance + 模板指纹 + 文本化
+├── tables/store.py        doc_tables / doc_rate_rows 落库与 SQL 聚合
 ├── api/compute.py     计算接口（登录 / 限流 / 审计）
 └── worker.py          ARQ worker
 ```
@@ -181,6 +189,53 @@ HF_ENDPOINT=https://hf-mirror.com   # 国内网络
 ```
 
 本地模型首次运行会下载权重（`BAAI/bge-m3` 在 4 核 CPU 上约 1~2 条/秒，适合小批量；`bge-small-zh-v1.5` 快 10 倍以上）。
+
+## 表格结构化（运价文件）
+
+`app/tables/` 是另一条平行流水线：`rag/` 解决「这段文字能不能被找到」，它解决
+「这个价格到底是哪一格、能不能被机器算准」。
+
+```
+上传 ─┬─ xlsx → openpyxl（合并拓扑 + 公式 + 坐标）
+      └─ pdf  → pdfplumber（带 bbox 的表格）
+               ↓
+      ① 表格还原（确定性代码）
+         合并单元格填充 → 多层表头扁平化 → 透视转二维 → 合计行/备注行识别
+               ↓
+      ② 列角色映射（规则优先，模型只裁决歧义）+ 船司从标题/文件名认回
+               ↓
+      ③ 校验（合计勾稽 / 公式缓存值 / 价格区间 / 有效期）
+               ↓
+      ④ 双产物：doc_tables + doc_rate_rows（可 SQL 聚合，带 provenance）
+               同时 textify 成规范句子写进 chunks（问答侧零改动）
+```
+
+示例输出（每个值都能指回单元格）：
+
+```json
+{"origin":"上海","dest":"洛杉矶","carrier":"MAERSK",
+ "box_prices":{"20GP":1850,"40GP":2300,"40HQ":2350},
+ "currency":"USD","valid_from":"2026-01-01","valid_to":"2026-02-15",
+ "provenance":{"origin":"A4","box_prices.40HQ":"F4","valid_from":"G4"}}
+```
+
+**为什么不靠大模型直接抽表**：不可溯源、改版即崩、错一个数没人发现。
+结构化用代码，语义用模型——模型只做「表头在哪」「这列是不是目的港」这类判断。
+
+**为什么聚合必须走 SQL**：向量检索是 top-k 采样，聚合会漏行（实测 40 行表求部门合计，
+只拿到部分行，结果差 2.3 倍）。行数据落在 `doc_rate_rows` 后才能算准：
+
+```sql
+SELECT count(*), sum((box_prices->>'20GP')::numeric) FROM doc_rate_rows WHERE box_prices ? '20GP';
+```
+
+工具与样本：
+
+```bash
+python scripts/make_rate_samples.py            # 造 5 份样本（含多级表头/透视/多 sheet/PDF/图片）+ 真值
+python scripts/parse_rate_sheet.py 文件.xlsx   # 单文件解析，打印条目与溯源
+python scripts/eval_rate_parse.py              # 回放：字段级 P/R/F1、合计勾稽、指纹稳定性
+```
 
 ## API 一览
 

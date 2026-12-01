@@ -22,3 +22,6 @@ Enterprise-QA-Assistant/
 
 # 内部过程文档：只保留在本地，不进远端仓库
 项目升级记录.md
+
+# 运价样本（由 scripts/make_rate_samples.py 生成，可随时重建）
+_samples/
