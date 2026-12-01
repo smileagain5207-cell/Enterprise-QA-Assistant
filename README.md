@@ -316,6 +316,25 @@ Docker Desktop 没启动，先打开它再执行 `docker compose up -d`。
 **5. 想验证检索是否真的混合**
 打开前端点引用角标，面板会显示「关键词 #3 · 语义 #7」这类命中来源；只出现在一路的说明另一路没命中。
 
+**6. 浏览器登录报 `Failed to fetch`（控制台是 CORS 错）**
+前端用 cookie 鉴权（`credentials: "include"`），而 CORS 规范不允许「通符 `*` + 带凭据」共存：
+未配 `CORS_ORIGINS` 时后端降级为 `Access-Control-Allow-Origin: *`，浏览器会直接抦掉响应。
+在 `.env` 里写实际前端地址即可（重启 api 生效）：
+
+```bash
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+验证：
+
+```bash
+curl -i -X OPTIONS http://localhost:8000/api/auth/login \
+  -H "Origin: http://localhost:3000" \
+  -H "Access-Control-Request-Method: POST"
+# 期望：Access-Control-Allow-Origin: http://localhost:3000
+#       Access-Control-Allow-Credentials: true
+```
+
 ## 验收清单
 
 - [ ] `docker compose up -d --build` 后 5 个服务均 healthy/running
