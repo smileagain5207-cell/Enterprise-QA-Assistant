@@ -12,9 +12,11 @@ ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
 WORKDIR /app
 
-# 先装依赖，利用镜像层缓存（从 pyproject.toml 的 [project].dependencies 生成需求清单）
 COPY pyproject.toml ./
-RUN python -c "import tomllib; d = tomllib.load(open('pyproject.toml','rb')); open('/tmp/requirements.txt','w').write('\n'.join(d['project']['dependencies']))" \
+
+# 先装依赖，利用镜像层缓存（从 pyproject.toml 生成需求清单）
+# 包含 `compute` 可选依赖（docker SDK）：执行层要创建兄弟容器，镜像里必须有它
+RUN python -c "import tomllib; p = tomllib.load(open('pyproject.toml','rb'))['project']; deps = list(p['dependencies']) + list(p['optional-dependencies']['compute']); open('/tmp/requirements.txt','w').write('\n'.join(deps))" \
  && python -m pip install -r /tmp/requirements.txt
 
 # 需要「本地向量模型兜底」(EMBEDDING_PROVIDER=local) 时取消注释，约 +500MB：

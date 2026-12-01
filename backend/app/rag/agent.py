@@ -37,6 +37,19 @@ def _args_preview(arguments: str, limit: int = 120) -> str:
     return flat[:limit] + ("…" if len(flat) > limit else "")
 
 
+def _is_tools_unsupported(exc: RuntimeError) -> bool:
+    """判断上游报错是不是「不支持 tools」。
+
+    只认 400/422，且报错里要出现 tool/function 字样；
+    401（密钥错）、429（限流）、5xx（上游挂了）都不能当成工具问题——
+    否则「密钥失效」会被误报成「上游不支持工具」，排查时直接被带进沟里。
+    """
+    text = str(exc).lower()
+    if "400" not in text and "422" not in text:
+        return False
+    return "tool" in text or "function" in text
+
+
 def _tool_message(call_id: str, payload: dict) -> dict:
     return {"role": "tool", "tool_call_id": call_id, "content": tool_result_message(payload)}
 
@@ -84,8 +97,9 @@ async def answer_stream(
                 elif evt["type"] == "tool_calls":
                     calls = evt["calls"]
         except RuntimeError as exc:
-            # 只在「还没吐过任何文字」时降级，避免用户看到半句回答后又被重答一遍
-            if tools and not text_parts:
+            # 只在「还没吐过任何文字」+「确实是工具相关的 4xx」时降级，
+            # 避免用户看到半句回答后又被重答一遍
+            if tools and not text_parts and _is_tools_unsupported(exc):
                 log.warning("上游不接受 tools，本次降级为纯文本回答：%s", exc)
                 tools = None
                 yield {"type": "warning", "code": "tools_unsupported",

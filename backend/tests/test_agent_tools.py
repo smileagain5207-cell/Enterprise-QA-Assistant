@@ -183,6 +183,17 @@ async def test_compute_disabled_never_passes_tools(fake_llm, monkeypatch) -> Non
     assert calls_seen[0]["tools"] is None
 
 
+@pytest.mark.asyncio
+async def test_auth_error_is_not_treated_as_tools_unsupported() -> None:
+    """401（密钥失效）不能被当成「上游不支持 tools」——否则会误导排查方向。"""
+    assert agent._is_tools_unsupported(RuntimeError("LLM 接口返回 401：Authentication Fails")) is False
+    assert agent._is_tools_unsupported(RuntimeError("LLM 接口返回 429：rate limit")) is False
+    assert agent._is_tools_unsupported(RuntimeError("LLM 接口返回 502：bad gateway")) is False
+    assert agent._is_tools_unsupported(
+        RuntimeError('LLM 接口返回 400：{"error":"tools is not supported"}')
+    ) is True
+
+
 def test_tool_audit_detail_has_no_code() -> None:
     detail = agent.tool_audit_detail(
         {"name": "run_compute", "path": "sandbox", "duration_ms": 700, "ok": True, "round": 1}
