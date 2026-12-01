@@ -79,6 +79,7 @@ async def answer_stream(
     max_rounds: int = MAX_TOOL_ROUNDS,
     extra_tools: list[dict] | None = None,
     dispatchers: dict[str, Callable] | None = None,
+    prefetch_notes: list[str] | None = None,
 ) -> AsyncIterator[dict]:
     """产出事件：token / tool_start / tool_result / warning。
 
@@ -86,7 +87,7 @@ async def answer_stream(
     extra_tools / dispatchers: 额外工具（如运价表 SQL 查询），由调用方决定是否给、
         并负责权限（dispatcher 闭包里带上本用户的可见范围）。
     """
-    messages = build_messages(question, rows, history)
+    messages = build_messages(question, rows, history, extra_notes=prefetch_notes)
     tools: list[dict] | None = None
     if settings.compute_enabled:
         tools = [COMPUTE_TOOL]

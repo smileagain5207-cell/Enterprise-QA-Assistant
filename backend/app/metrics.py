@@ -52,6 +52,13 @@ COMPUTE_LATENCY = Histogram(
     buckets=(0.001, 0.005, 0.05, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 )
 
+# ---- 表格结构化（运价文件）----
+RATE_TABLES = Counter(
+    "kb_rate_tables_total", "运价表解析结果", ["source", "status"]
+)  # source: xlsx|xls|pdf|image; status: parsed|needs_review
+RATE_RECORDS = Counter("kb_rate_records_total", "运价条目数", ["source"])
+RATE_ISSUES = Counter("kb_rate_issues_total", "运价校验问题数", ["level"])  # error|warn
+
 
 def _route_label(request) -> str:
     """优先用路由模板（/api/documents/{doc_id}），避免高基数。"""

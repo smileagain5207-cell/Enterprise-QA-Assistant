@@ -37,6 +37,12 @@ ALLOWED_EXTENSIONS: set[str] = {
     ".markdown",
     ".csv",
     ".html",
+    # 图片：运价单/报价单经常以截图形式发过来，走视觉模型通道
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".bmp",
     ".htm",
     ".json",
 }
@@ -58,7 +64,16 @@ _MAGIC: list[tuple[bytes, set[str]]] = [
     (b"PK\x03\x04", {".docx", ".xlsx", ".pptx"}),
     # 老 Office 二进制格式（OLE 复合文档）
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", {".doc", ".xls", ".ppt"}),
+    # 图片：运价单常以截图形式上传，走视觉模型通道
+    (b"\x89PNG\r\n\x1a\n", {".png"}),
+    (b"\xff\xd8\xff", {".jpg", ".jpeg"}),
+    (b"GIF87a", {".gif"}),
+    (b"GIF89a", {".gif"}),
+    (b"BM", {".bmp"}),
 ]
+
+# RIFF 容器（webp）单独判：前 4 字节 RIFF，8-12 字节是 WEBP
+_RIFF_WEBP = (b"RIFF", b"WEBP")
 
 # 这些扩展名允许是纯文本，不强制魔数（但要能按 utf-8 解码）
 _TEXT_EXTS = {".txt", ".md", ".markdown", ".csv", ".html", ".htm", ".json"}
@@ -68,6 +83,9 @@ def sniff_problem(head: bytes, ext: str) -> str | None:
     """返回问题描述；None 表示通过了嗅探。"""
     if not head:
         return "文件为空"
+    # webp：RIFF....WEBP
+    if head.startswith(_RIFF_WEBP[0]) and head[8:12] == _RIFF_WEBP[1]:
+        return None if ext == ".webp" else f"文件内容与扩展名 {ext} 不符（检测到 .webp）"
     for magic, exts in _MAGIC:
         if head.startswith(magic):
             if ext in exts:

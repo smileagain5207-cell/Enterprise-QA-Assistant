@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ sys.path.insert(0, str(BACKEND))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from app.tables import parse_rate_file  # noqa: E402
+from app.tables.service import parse_rate_file_async  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "_samples"
@@ -42,8 +44,9 @@ def _match_key(rec: dict) -> tuple:
 
 
 def evaluate(sample_path: Path, truth: dict) -> dict:
-    result = parse_rate_file(sample_path)
-    fp_again = parse_rate_file(sample_path).template_fp
+    """完整通道（含图片/扫描件）；同一份文件跑两次验证指纹稳定。"""
+    result = asyncio.run(parse_rate_file_async(sample_path))
+    fp_again = asyncio.run(parse_rate_file_async(sample_path)).template_fp
 
     flat: list[dict] = []
     for table in result.tables:
@@ -146,12 +149,18 @@ def main() -> int:
         path = SAMPLES / "xlsx" / truth["file"]
         rows.append(evaluate(path, truth))
 
-    # PDF 通道：同一份内容，用 PDF 再来一遍（模板指纹会不同，属正常）
+    # PDF / 图片 / 扫描件：同一份内容，不同载体（模板指纹不同，属正常）
     pdf_truth = dict(truths[0])
-    pdf_path = SAMPLES / "pdf" / "船司A-多级表头.pdf"
-    if pdf_path.exists():
-        r = evaluate(pdf_path, pdf_truth)
-        r["sample"] = pdf_path.name
+    extra = [
+        SAMPLES / "pdf" / "船司A-多级表头.pdf",
+        SAMPLES / "image" / "船司A-多级表头-第1页.png",
+        SAMPLES / "pdf" / "船司A-扫描件.pdf",
+    ]
+    for path in extra:
+        if not path.exists():
+            continue
+        r = evaluate(path, pdf_truth)
+        r["sample"] = path.name
         rows.append(r)
 
     print(f"{'样本':<28}{'行(期望/找到/匹配)':<20}{'P':<8}{'R':<8}{'F1':<8}"

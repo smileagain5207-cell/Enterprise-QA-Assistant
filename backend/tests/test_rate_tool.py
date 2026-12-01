@@ -46,7 +46,22 @@ def _row(box_prices: dict, *, carrier="MAERSK", origin="上海", dest="洛杉矶
     }
 
 
-def test_tool_schema_shape() -> None:
+def test_sniff_accepts_images() -> None:
+    """运价单截图要能传：png/jpg/webp/bmp 的魔数必须放行。"""
+    from app.storage import sniff_problem
+
+    assert sniff_problem(b"\x89PNG\r\n\x1a\n" + b"0" * 16, ".png") is None
+    assert sniff_problem(b"\xff\xd8\xff\xe0" + b"0" * 16, ".jpg") is None
+    assert sniff_problem(b"\xff\xd8\xff\xe0" + b"0" * 16, ".jpeg") is None
+    assert sniff_problem(b"RIFF\x00\x00\x00\x00WEBPVP8 ", ".webp") is None
+    assert sniff_problem(b"BM" + b"0" * 16, ".bmp") is None
+
+
+def test_sniff_rejects_image_renamed_as_pdf() -> None:
+    from app.storage import sniff_problem
+
+    problem = sniff_problem(b"\x89PNG\r\n\x1a\n" + b"0" * 16, ".pdf")
+    assert problem and ".png" in problem
     fn = RATE_TOOL["function"]
     assert RATE_TOOL["type"] == "function"
     assert fn["name"] == TOOL_NAME

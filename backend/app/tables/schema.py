@@ -41,6 +41,8 @@ class RateRecord(BaseModel):
     box_prices: dict[str, float] = Field(default_factory=dict)
     surcharges: list[Surcharge] = Field(default_factory=list)
     remarks: list[str] = Field(default_factory=list)
+    # 备注/条款编译出的规则（附加费、限重等），见 rules.py
+    rules: list[dict] = Field(default_factory=list)
     # 字段路径 → 原文件坐标，如 {"box_prices.40HQ": "F4"}
     provenance: dict[str, str] = Field(default_factory=dict)
     confidence: float = 1.0
@@ -58,6 +60,8 @@ class RateTable(BaseModel):
     totals: dict[str, float] = Field(default_factory=dict)  # 合计行（按箱型）
     issues: list[Issue] = Field(default_factory=list)
     skipped_rows: int = 0
+    # 由模板缓存或模型裁定后补上的列（用于观测规则覆盖率）
+    applied_roles: list[str] = Field(default_factory=list)
 
     @property
     def has_error(self) -> bool:

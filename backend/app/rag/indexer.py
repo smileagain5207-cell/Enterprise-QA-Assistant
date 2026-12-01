@@ -14,7 +14,7 @@ from ..db import get_pool
 from ..storage import resolve_path
 from .chunker import chunk_text
 from .embedder import EmbeddingError, get_embedder
-from .parser import parse_file
+from .parser import ParseError, parse_file
 from .search import invalidate_cache, segment
 
 log = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ _RETRYABLE = (
 )
 
 
-RATE_SUFFIXES = {".xlsx", ".xlsm", ".pdf"}
+RATE_SUFFIXES = {".xlsx", ".xlsm", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
@@ -45,11 +45,11 @@ async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
     if suffix not in RATE_SUFFIXES:
         return []
 
-    from ..tables.service import parse_rate_file
+    from ..tables.service import parse_rate_file_async
     from ..tables.store import save_rate_result
 
     try:
-        result = await asyncio.to_thread(parse_rate_file, resolve_path(doc["stored_path"]))
+        result = await parse_rate_file_async(resolve_path(doc["stored_path"]))
     except Exception as exc:  # noqa: BLE001
         log.warning("表格结构化失败，降级为纯文本检索 %s：%s", doc["filename"], exc)
         return []
@@ -63,6 +63,18 @@ async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
         log.warning("结构化结果落库失败 %s", doc["filename"], exc_info=True)
 
     m = result.metrics()
+    try:
+        from ..metrics import RATE_ISSUES, RATE_RECORDS, RATE_TABLES
+
+        for table in result.tables:
+            status = "needs_review" if any(i.level == "error" for i in table.issues) else "parsed"
+            RATE_TABLES.labels(result.source, status).inc()
+            RATE_RECORDS.labels(result.source).inc(len(table.records))
+            for issue in table.issues:
+                RATE_ISSUES.labels(issue.level).inc()
+    except Exception:  # noqa: BLE001
+        log.debug("结构化指标上报失败（不影响主流程）", exc_info=True)
+
     log.info(
         "表格结构化 %s：%d 张表 / %d 条 / error %d / needs_review=%s",
         doc["filename"], m["tables"], m["records"], m["errors"], m["needs_review"],
@@ -132,22 +144,33 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
     try:
         # ---------- 1. 解析 ----------
         await _set_progress(doc_id, status="parsing", stage="解析文档", progress=3, error=None)
-        parsed = await parse_file(resolve_path(doc["stored_path"]))
+        suffix = Path(doc["filename"]).suffix.lower()
+        try:
+            parsed = await parse_file(resolve_path(doc["stored_path"]))
+        except ParseError as exc:
+            # 扫描件 PDF / 图片没有文本层：只要它属于表格类文件，就交给结构化通道，
+            # 不要把整份文件判为失败（结构化结果本身就是可检索的文本）
+            if suffix not in RATE_SUFFIXES:
+                raise
+            log.warning("无文本层，改走结构化通道 %s：%s", doc["filename"], exc)
+            parsed = {"text": "", "page_count": 0, "pages": [], "parser": "structured"}
         text = parsed["text"]
         await _set_progress(doc_id, page_count=parsed["page_count"], char_count=len(text), parser=parsed["parser"])
 
         # ---------- 2. 切分 ----------
         await _set_progress(doc_id, status="chunking", stage="结构化切分", progress=12)
-        chunks = await asyncio.to_thread(
-            chunk_text,
-            text,
-            settings.chunk_size,
-            settings.chunk_overlap,
-            parsed["page_count"],
-            parsed.get("pages") or [],
+        chunks = (
+            await asyncio.to_thread(
+                chunk_text,
+                text,
+                settings.chunk_size,
+                settings.chunk_overlap,
+                parsed["page_count"],
+                parsed.get("pages") or [],
+            )
+            if text.strip()
+            else []
         )
-        if not chunks:
-            raise RuntimeError("切分结果为空（文档内容可能过短）")
 
         # ---------- 2.5 表格结构化（仅表格类文件；失败不影响主流程）----------
         rate_texts = await _index_rate_tables(pool, doc, chunks)
@@ -163,6 +186,9 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
                         "page_to": None,
                     }
                 )
+
+        if not chunks and not rate_texts:
+            raise RuntimeError("切分结果为空（文档内容可能过短）")
 
         total = len(chunks)
         log.info("文档 %s 切分为 %d 片", doc["filename"], total)

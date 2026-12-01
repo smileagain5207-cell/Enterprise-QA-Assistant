@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator
 
@@ -178,10 +179,14 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 # 本次检索命中的文档里如果有结构化运价表，就把 SQL 工具一同给模型：
                 # 聚合类问题走 SQL，比在文本片段里累加可靠。
                 rate_tool, rate_dispatcher = await _rate_tool_for(pool, rows)
+                prefetch: list[str] = []
+                if rate_tool and _looks_like_aggregate(question):
+                    prefetch = await _prefetch_rate_totals(rate_dispatcher)
 
                 async for evt in answer_stream(
                     question, rows, history, on_usage=_on_usage, on_tool=_on_tool,
                     extra_tools=rate_tool, dispatchers=rate_dispatcher,
+                    prefetch_notes=prefetch,
                 ):
                     kind = evt.get("type")
                     if kind == "token":
@@ -278,6 +283,47 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         media_type="text/event-stream",
         headers=headers,
     )
+
+
+AGGREGATE_RE = re.compile(
+    r"合计|总共|一共|总计|求和|加起来|累计|多少条|有几条|平均|最低|最高|最贵|最便宜|排名"
+)
+
+# 这几个箱型出现得多，预取全算一遍（没数据的会自动跳过）
+COMMON_BOXES = ("20GP", "40GP", "40HQ")
+
+
+def _looks_like_aggregate(question: str) -> bool:
+    return bool(AGGREGATE_RE.search(question))
+
+
+async def _prefetch_rate_totals(rate_dispatcher: dict) -> list[str]:
+    """聚合类问题先把 SQL 结果拿到手，写进提示词。
+
+    为什么要确定性预取，而不是指望模型自己调工具：
+    实测问「所有运价表 20GP 合计」，因为检索片段里就有单份文件的「合计：5460」，
+    模型直接拿它当答案了（真值 10920）。把 SQL 结果放在问题前面并声明“以此为准”后，
+    这类错误就没了——不靠模型自觉，靠流程。
+    """
+    dispatcher = (rate_dispatcher or {}).get("query_rate_table")
+    if dispatcher is None:
+        return []
+    notes: list[str] = []
+    for box in COMMON_BOXES:
+        try:
+            result = await dispatcher("query_rate_table", {"action": "aggregate", "box": box})
+        except Exception:  # noqa: BLE001
+            continue
+        if result.get("error"):
+            continue
+        payload = json.loads(result.get("stdout") or "{}")
+        if not payload.get("count"):
+            continue
+        notes.append(
+            f"{box}：共 {payload['count']} 条，合计 {payload['total']}，"
+            f"最低 {payload['min']}，最高 {payload['max']}（来自结构化运价表 SQL 查询，跨全部命中文件）"
+        )
+    return notes
 
 
 async def _rate_tool_for(pool, rows: list[dict]):

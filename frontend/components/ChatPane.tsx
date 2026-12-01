@@ -56,6 +56,10 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // 记录「本组件自己刚创建」的会话：此时本地已有 user + assistant 两条消息，
+  // 不能再从服务端拉一遍（服务端只存了 user，拉回来会把 assistant 占位符抹掉，
+  // 后续 token 就会追加到最后一条 user 消息上——首个提问的回答与问题混在一起）。
+  const ownConversationRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +68,9 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
     if (!conversationId) {
       setMessages([]);
       return;
+    }
+    if (ownConversationRef.current === conversationId) {
+      return;                       // 自己刚建的会话，保留本地消息
     }
     api
       .getConversation(conversationId)
@@ -90,7 +97,11 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
     setMessages((prev) => {
       if (!prev.length) return prev;
       const next = [...prev];
-      next[next.length - 1] = updater(next[next.length - 1]);
+      const last = next[next.length - 1];
+      // 只有最后一条是 assistant 才追加内容：否则会把回答写进用户提问里
+      // （曾因为加载会话时把占位符冲掉，导致首个回答直接接在问题上）
+      if (last.role !== "assistant") return prev;
+      next[next.length - 1] = updater(last);
       return next;
     });
   }
@@ -121,7 +132,10 @@ export default function ChatPane({ conversationId, onConversationCreated, onAnsw
           switch (evt.type) {
             case "meta": {
               const convId = evt.conversation_id;
-              if (!conversationId) onConversationCreated(convId);
+              if (!conversationId) {
+                ownConversationRef.current = convId;
+                onConversationCreated(convId);
+              }
               break;
             }
             case "citations": {

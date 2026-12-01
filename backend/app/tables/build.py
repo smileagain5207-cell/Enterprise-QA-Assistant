@@ -11,7 +11,8 @@ import json
 
 from .knowledge import match_carrier, normalize_port
 from .model import SheetGrid, Table2D
-from .roles import detect_currency, map_columns
+from .roles import detect_currency, map_columns, normalize_box
+from .rules import compile_rules
 from .schema import (
     Issue,
     RateRecord,
@@ -24,11 +25,21 @@ from .schema import (
 )
 
 
-def template_fingerprint(source: str, sheet_names: list[str], tables: list[Table2D]) -> str:
+def template_fingerprint(
+    source: str,
+    sheet_names: list[str],
+    tables: list[Table2D],
+    *,
+    use_header_text: bool = True,
+) -> str:
     """把「版式特征」压成一个短 hash。
 
     参与哈希的都是版式属性（表头文字、层级、合并拓扑），不含价格数值——
     否则每换一版价格就变指纹，模板就永远命中不了。
+
+    use_header_text=False 用于图片/扫描件通道：视觉模型每次回的表头文字
+    可能差一个字（“箱型价格” vs “箱型价格（USD）”），拿文字做指纹会永远不命中；
+    这类通道改用「表头行数 + 列数」这俩稳定特征。
     """
     feature = {
         "source": source,
@@ -36,7 +47,8 @@ def template_fingerprint(source: str, sheet_names: list[str], tables: list[Table
         "tables": [
             {
                 "header_rows": t.header_rows,
-                "headers": [h.label for h in t.headers],
+                "n_columns": len(t.headers),
+                **({"headers": [h.label for h in t.headers]} if use_header_text else {}),
             }
             for t in tables
         ],
@@ -54,10 +66,38 @@ def _merged_text(table: Table2D) -> str:
     return " ".join(parts)
 
 
-def build_records(table: Table2D, grid: SheetGrid, doc_name: str = "") -> RateTable:
-    """一张 Table2D → 运价条目（带 provenance 与校验问题）。"""
+def build_records(
+    table: Table2D,
+    grid: SheetGrid,
+    doc_name: str = "",
+    extra_roles: dict[str, str] | None = None,
+) -> RateTable:
+    """一张 Table2D → 运价条目（带 provenance 与校验问题）。
+
+    extra_roles: 「列名 → 角色」的外部裁定（模板缓存或模型裁决），
+        只用于规则没认出来的列，不覆盖规则已经给定的结果。
+    """
     roles, boxes, unresolved = map_columns(table.headers)
     header_by_col = table.header_by_col()
+
+    # 把外部裁定的角色补进映射（box:XX 进 boxes，其余进 roles）
+    applied: list[str] = []
+    if extra_roles:
+        for h in list(unresolved):
+            role = extra_roles.get(h.label)
+            if not role:
+                continue
+            if role.startswith("box:"):
+                box = normalize_box(role.split(":", 1)[1])
+                if box:
+                    boxes.setdefault(box, h.col)
+                    applied.append(h.label)
+                    unresolved.remove(h)
+            elif role in ("origin", "dest", "carrier", "route", "currency",
+                          "valid_from", "valid_to", "validity", "price"):
+                roles.setdefault(role, h.col)
+                applied.append(h.label)
+                unresolved.remove(h)
     col_text = _merged_text(table)
     currency = detect_currency(col_text) or "USD"
 
@@ -153,8 +193,10 @@ def build_records(table: Table2D, grid: SheetGrid, doc_name: str = "") -> RateTa
         text = " ".join(str(c.value) for c in row if c and c.value)
         if text.strip():
             remarks.append(text.strip())
+    rules = compile_rules(remarks)
     for rec in records:
         rec.remarks = remarks
+        rec.rules = rules
 
     issues.extend(validate_records(records, totals))
     check_formulas(grid, issues)
@@ -181,6 +223,7 @@ def build_records(table: Table2D, grid: SheetGrid, doc_name: str = "") -> RateTa
         totals=totals,
         issues=issues,
         skipped_rows=len(table.note_rows) + len(table.total_rows),
+        applied_roles=applied,
     )
 
 

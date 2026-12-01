@@ -100,6 +100,17 @@ class Settings(BaseSettings):
     rerank_model: str = ""
     rerank_top_n: int = 30
 
+    # ---- 表格结构化 ----
+    # 图片/扫描件通道用视觉模型抽表；留空则视为未启用（不调、不花钱）
+    vision_base_url: str = ""
+    vision_api_key: str = ""
+    vision_model: str = "Qwen/Qwen2.5-VL-72B-Instruct"
+    vision_timeout: float = 180.0
+    # 表头歧义交给模型裁决（只对没匹配上的列调用，省钱）
+    table_llm_arbitration: bool = True
+    # 模板映射缓存目录（同一模板复用上次结果，不重复调模型）
+    table_cache_dir: str = "./data/table_templates"
+
     # ---- 检索缓存 / 并发 / 流式 ----
     # 检索结果缓存 TTL（秒）；0 = 关闭缓存。文档增删会自动 bump 版本号使缓存失效。
     search_cache_ttl: int = 300

@@ -196,13 +196,15 @@ HF_ENDPOINT=https://hf-mirror.com   # 国内网络
 「这个价格到底是哪一格、能不能被机器算准」。
 
 ```
-上传 ─┬─ xlsx → openpyxl（合并拓扑 + 公式 + 坐标）
-      └─ pdf  → pdfplumber（带 bbox 的表格）
+上传 ─┬─ xlsx/xls → openpyxl / xlrd（合并拓扑 + 公式 + 坐标）
+      ├─ pdf      → pdfplumber（带 bbox 的表格，自动跳页拼接）
+      └─ 图片/扫描件 → 视觉模型（只读版面，不做业务映射）
                ↓
       ① 表格还原（确定性代码）
          合并单元格填充 → 多层表头扁平化 → 透视转二维 → 合计行/备注行识别
                ↓
-      ② 列角色映射（规则优先，模型只裁决歧义）+ 船司从标题/文件名认回
+      ② 列角色映射（规则优先；认不出的列交模型裁决一次，按模板指纹缓存）+ 船司从标题/文件名认回
+      + 备注/条款编译成规则（附加费、限重）
                ↓
       ③ 校验（合计勾稽 / 公式缓存值 / 价格区间 / 有效期）
                ↓
@@ -232,10 +234,24 @@ SELECT count(*), sum((box_prices->>'20GP')::numeric) FROM doc_rate_rows WHERE bo
 工具与样本：
 
 ```bash
-python scripts/make_rate_samples.py            # 造 5 份样本（含多级表头/透视/多 sheet/PDF/图片）+ 真值
-python scripts/parse_rate_sheet.py 文件.xlsx   # 单文件解析，打印条目与溯源
+python scripts/make_rate_samples.py            # 造样本（多级表头/透视/多 sheet/PDF/图片）+ 真值
+python scripts/make_scanned_pdf.py             # 把图片包成无文本层 PDF，验证扫描件通道
+python scripts/parse_rate_sheet.py 文件.png    # 单文件解析（xlsx/xls/pdf/png 都行）
 python scripts/eval_rate_parse.py              # 回放：字段级 P/R/F1、合计勾稽、指纹稳定性
 ```
+
+同一份报价单的 5 种载体，四条通道实测：
+
+| 通道 | 结果 | 溯源粒度 |
+|---|---|---|
+| xlsx | 3 条 + 合计行 | `F4`（单元格） |
+| 旧版 xls | 需 xlrd，无合并拓扑（会报 warn） | 单元格 |
+| 文本层 PDF | 3 条 + 合计行 | `p1:r3c6`（页-行-列） |
+| 图片 PNG | 3 条 + 合计行 | `img:p1:r3c6` |
+| 扫描件 PDF（无文本层） | 自动转图片通道，3 条 + 合计行 | `img:p1:r3c6` |
+
+> 图片/扫描件需要视觉模型（`VISION_*`）；未配置时退化为纯文本检索，
+> 不报错、不花钱。**表格结构由模型读，业务映射与校验仍是确定性代码。**
 
 ## API 一览
 

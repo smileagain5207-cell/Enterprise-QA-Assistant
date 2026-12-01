@@ -70,7 +70,12 @@ def build_context(rows: list[dict]) -> str:
     return "\n\n---\n\n".join(blocks)
 
 
-def build_messages(question: str, rows: list[dict], history: list[dict] | None = None) -> list[dict]:
+def build_messages(
+    question: str,
+    rows: list[dict],
+    history: list[dict] | None = None,
+    extra_notes: list[str] | None = None,
+) -> list[dict]:
     context = build_context(rows)
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
 
@@ -82,10 +87,22 @@ def build_messages(question: str, rows: list[dict], history: list[dict] | None =
     messages.append(
         {
             "role": "user",
-            "content": f"【参考资料】\n{context}\n\n【问题】\n{question}",
+            "content": f"【参考资料】\n{context}\n\n{_notes_block(extra_notes)}【问题】\n{question}",
         }
     )
     return messages
+
+
+def _notes_block(notes: list[str] | None) -> str:
+    """把「系统已经替你查到的事实」插在问题前面。
+
+    主要是聚合类问题：向量检索取到的是单份文件的「合计」行，直接相加会错。
+    与其指望模型自己想起调工具，不如直接把 SQL 结果喂给它，并明确告知以它为准。
+    """
+    if not notes:
+        return ""
+    body = "\n".join(f"- {n}" for n in notes)
+    return f"【系统已查结构化数据，回答以此为准】\n{body}\n\n"
 
 
 async def stream_chat(

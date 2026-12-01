@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ sys.path.insert(0, str(BACKEND))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from app.tables import parse_rate_file  # noqa: E402
+from app.tables.service import parse_rate_file_async  # noqa: E402
 
 
 def main() -> int:
@@ -26,7 +28,7 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true", help="只打印摘要")
     args = ap.parse_args()
 
-    result = parse_rate_file(args.file)
+    result = asyncio.run(parse_rate_file_async(args.file))
     m = result.metrics()
 
     print(f"文件：{Path(args.file).name}")
