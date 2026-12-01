@@ -124,3 +124,50 @@ def test_compile_rules_variants(text: str, expect: tuple[str, float]) -> None:
     rules = compile_rules([text])
     hit = [r for r in rules if r.get("name") == expect[0]]
     assert hit and hit[0]["amount"] == expect[1]
+
+
+# ── 6. 图片里没有表格时的降级（OCR 转写）─────────────────────────────
+@pytest.mark.asyncio
+async def test_image_without_table_falls_back_to_ocr(monkeypatch, tmp_path: Path) -> None:
+    """没有表格的图片（拓扑图/截图）不应该整份失败，而应转成可检索文字。"""
+    from app.tables import image_loader, service
+
+    png = tmp_path / "diagram.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+
+    async def fake_load_image(path, page=1):
+        return [SheetGrid(name="图片第1页", rows=[], merges=[], source="image", page=1)]
+
+    async def fake_transcribe(path):
+        return "应急指挥箱\n包含 MESH 基站、卫星终端、5G 聚合网关"
+
+    monkeypatch.setattr(image_loader, "load_image", fake_load_image)
+    monkeypatch.setattr(image_loader, "transcribe_image", fake_transcribe)
+
+    result = await service.parse_rate_file_async(png)
+    assert result.tables == []
+    assert result.ocr_only is True
+    assert result.texts and "MESH 基站" in result.texts[0]
+    assert result.metrics()["ocr_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_image_without_table_and_without_ocr_returns_empty(monkeypatch, tmp_path: Path) -> None:
+    """连文字也转写不出来时，返回空结果（由上层决定报错文案），不抛异常。"""
+    from app.tables import image_loader, service
+
+    png = tmp_path / "blank.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+
+    async def fake_load_image(path, page=1):
+        return [SheetGrid(name="图片第1页", rows=[], merges=[], source="image", page=1)]
+
+    async def empty_transcribe(path):
+        return "   "
+
+    monkeypatch.setattr(image_loader, "load_image", fake_load_image)
+    monkeypatch.setattr(image_loader, "transcribe_image", empty_transcribe)
+
+    result = await service.parse_rate_file_async(png)
+    assert result.texts == []
+    assert result.ocr_only is False

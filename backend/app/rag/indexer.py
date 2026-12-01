@@ -35,8 +35,15 @@ _RETRYABLE = (
 RATE_SUFFIXES = {".xlsx", ".xlsm", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
-async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
-    """表格类文件额外跑一道结构化；返回要并入检索的文本。
+class EmptyContentError(RuntimeError):
+    """文件读得出来，但里面没有可用的东西（空白图/纯图片无文字）。
+
+    单独一类是为了给用户看一句人话，而不是「处理失败（RuntimeError）」。
+    """
+
+
+async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[tuple[str, str]]:
+    """表格类文件额外跑一道结构化；返回 [(切片标题, 内容)]。
 
     为什么失败不影响主流程：结构化解析依赖版式推断，遇到没见过的模板
     应该退化成「普通文档检索」而不是让整份文件失败。
@@ -54,13 +61,14 @@ async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
         log.warning("表格结构化失败，降级为纯文本检索 %s：%s", doc["filename"], exc)
         return []
 
-    if not result.tables:
+    if not result.tables and not result.texts:
         return []
 
-    try:
-        await save_rate_result(pool, doc["id"], result)
-    except Exception:  # noqa: BLE001
-        log.warning("结构化结果落库失败 %s", doc["filename"], exc_info=True)
+    if result.tables:
+        try:
+            await save_rate_result(pool, doc["id"], result)
+        except Exception:  # noqa: BLE001
+            log.warning("结构化结果落库失败 %s", doc["filename"], exc_info=True)
 
     m = result.metrics()
     try:
@@ -76,10 +84,11 @@ async def _index_rate_tables(pool, doc, chunks: list[dict]) -> list[str]:
         log.debug("结构化指标上报失败（不影响主流程）", exc_info=True)
 
     log.info(
-        "表格结构化 %s：%d 张表 / %d 条 / error %d / needs_review=%s",
-        doc["filename"], m["tables"], m["records"], m["errors"], m["needs_review"],
+        "表格结构化 %s：%d 张表 / %d 条 / error %d / needs_review=%s / ocr_only=%s",
+        doc["filename"], m["tables"], m["records"], m["errors"], m["needs_review"], m["ocr_only"],
     )
-    return result.texts
+    heading = "图片文字（OCR）" if result.ocr_only else "结构化运价表"
+    return [(heading, text) for text in result.texts]
 
 
 def is_retryable(exc: BaseException) -> bool:
@@ -176,11 +185,11 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
         rate_texts = await _index_rate_tables(pool, doc, chunks)
         if rate_texts:
             base_seq = len(chunks)
-            for i, content in enumerate(rate_texts):
+            for i, (heading, content) in enumerate(rate_texts):
                 chunks.append(
                     {
                         "seq": base_seq + i,
-                        "heading": "结构化运价表",
+                        "heading": heading,
                         "content": content,
                         "page_from": None,
                         "page_to": None,
@@ -188,7 +197,7 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
                 )
 
         if not chunks and not rate_texts:
-            raise RuntimeError("切分结果为空（文档内容可能过短）")
+            raise EmptyContentError("未从该文件识别到可用内容（图片需包含表格或文字）")
 
         total = len(chunks)
         log.info("文档 %s 切分为 %d 片", doc["filename"], total)
@@ -270,6 +279,7 @@ async def index_document(doc_id: uuid.UUID, attempt: int = 1) -> None:
             status="failed",
             stage="失败" if not is_retryable(exc) else "重试次数已用尽",
             progress=0,
-            error=f"处理失败（{kind}），请查看服务日志或联系管理员",
+            error=(str(exc) if isinstance(exc, EmptyContentError)
+                   else f"处理失败（{kind}），请查看服务日志或联系管理员"),
             attempts=int(doc["attempts"]) + 1,
         )

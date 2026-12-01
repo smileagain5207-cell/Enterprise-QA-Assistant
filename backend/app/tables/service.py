@@ -43,6 +43,7 @@ class ParseResult:
     sheets: list[str] = field(default_factory=list)
     template_hit: bool = False          # 是否命中模板缓存（命中 = 没调模型）
     arbitrated_columns: int = 0         # 模型裁决成功的列数
+    ocr_only: bool = False              # 没识别到表格，内容来自 OCR 转写
 
     @property
     def records(self) -> int:
@@ -67,6 +68,7 @@ class ParseResult:
             "template_fp": self.template_fp,
             "template_hit": self.template_hit,
             "arbitrated_columns": self.arbitrated_columns,
+            "ocr_only": self.ocr_only,
             "sheets": len(self.sheets),
             "tables": len(self.tables),
             "records": self.records,
@@ -173,6 +175,26 @@ def _pass(tables: list[Table2D], grids: list[SheetGrid], doc_name: str,
     return out
 
 
+async def _fallback_transcribe(path: Path, source: str) -> str:
+    """没有表格时的降级：把图片/扫描件转成可检索文字。
+
+    不抛错的原因：截图、拓扑图、流程图也是资料。直接判失败等于把用户堵在门外；
+    转写后它不能回答“20GP 多少钱”，但能回答“这个方案包含哪些设备”。
+    """
+    from .image_loader import transcribe_image
+
+    try:
+        if source == "image":
+            return await transcribe_image(path)
+        if source == "pdf":
+            pages = await asyncio.to_thread(_render_pdf_pages, path, 2)
+            parts = [await transcribe_image(png) for png in pages]
+            return "\n\n".join(p for p in parts if p.strip())
+    except RuntimeError as exc:
+        log.warning("图片文字转写失败（降级为无内容）：%s", exc)
+    return ""
+
+
 async def parse_rate_file_async(path: str | Path) -> ParseResult:
     """完整通道。先本地规则，认不出的列交模型裁决一次，并把结果按模板指纹缓存。"""
     path = Path(path)
@@ -222,6 +244,12 @@ async def parse_rate_file_async(path: str | Path) -> ParseResult:
                 result.template_hit = False
 
     result.texts = textify(result.tables, path.name)
+    if not result.texts:
+        # 没有表格 → 降级成 OCR 文本（图片/扫描件），不让整份文件失败
+        text = await _fallback_transcribe(path, source)
+        if text.strip():
+            result.texts = [text.strip()]
+            result.ocr_only = True
     return result
 
 

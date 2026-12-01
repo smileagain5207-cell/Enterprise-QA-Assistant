@@ -45,6 +45,14 @@ PROMPT = """你是表格结构抽取器。请把图片里的运价表转成严�
 _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
+TRANSCRIBE_PROMPT = """把图片里所有可见文字按阅读顺序输出，保留层级（标题、分组、条目）。
+
+规则：
+1. 只转写你真实看到的字，看不清就输出 [?]，不要猜、不要补充背景知识。
+2. 图形、照片用一句话描述它是什么（例如“一张应急指挥车照片”），不要编造细节。
+3. 不要输出 markdown 代码块，不要输出 JSON，直接给纯文本。"""
+
+
 def _extract_json(text: str) -> dict:
     text = (text or "").strip()
     if text.startswith("```"):
@@ -98,11 +106,10 @@ def grid_from_vlm_payload(payload: dict, page: int = 1) -> SheetGrid:
     )
 
 
-async def load_image(path: str | Path, *, page: int = 1) -> list[SheetGrid]:
-    """调视觉模型抽表。未配置模型时直接报错，让上层降级为「只做文本检索」。"""
+async def _call_vision(path: Path, prompt: str, max_tokens: int = 4000) -> str:
+    """调一次视觉模型，返回正文。没有配置模型时抛 RuntimeError 让上层降级。"""
     from ..config import settings
 
-    path = Path(path)
     if not settings.vision_base_url or not settings.vision_api_key:
         raise RuntimeError(
             "未配置 VISION_BASE_URL / VISION_API_KEY，图片与扫描件无法结构化（会退化为纯文本检索）"
@@ -117,12 +124,12 @@ async def load_image(path: str | Path, *, page: int = 1) -> list[SheetGrid]:
                 "role": "user",
                 "content": [
                     {"type": "image_url", "image_url": {"url": _encode_image(path)}},
-                    {"type": "text", "text": PROMPT},
+                    {"type": "text", "text": prompt},
                 ],
             }
         ],
         "temperature": 0,
-        "max_tokens": 4000,
+        "max_tokens": max_tokens,
     }
     url = settings.vision_base_url.rstrip("/") + "/chat/completions"
     async with httpx.AsyncClient(timeout=settings.vision_timeout) as client:
@@ -136,6 +143,26 @@ async def load_image(path: str | Path, *, page: int = 1) -> list[SheetGrid]:
     content = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
     if isinstance(content, list):  # 有些兼容层返回分段内容
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return content
+
+
+async def load_image(path: str | Path, *, page: int = 1) -> list[SheetGrid]:
+    """调视觉模型抽表。识别不到表格时返回空列表（由上层决定是否降级成 OCR）。"""
+    path = Path(path)
+    content = await _call_vision(path, PROMPT)
     grid = grid_from_vlm_payload(_extract_json(content), page=page)
     log.info("图片表格识别完成：%s（%d 行 x %d 列）", path.name, grid.max_row, grid.max_col)
     return [grid]
+
+
+async def transcribe_image(path: str | Path) -> str:
+    """图片里没有表格时的降级通道：转写全部可见文字。
+
+    为什么需要：截图/拓扑图/流程图 也是资料，直接判失败等于把用户堵在门外。
+    转写出来的文本可以正常入库检索——它不能回答“20GP 多少钱”，
+    但能回答“这个方案包含哪些设备”。
+    """
+    path = Path(path)
+    text = (await _call_vision(path, TRANSCRIBE_PROMPT, max_tokens=3000)).strip()
+    log.info("图片已按文字转写：%s（%d 字）", path.name, len(text))
+    return text
