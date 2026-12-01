@@ -19,10 +19,11 @@ log = logging.getLogger(__name__)
 
 
 def _as_date(value: Any) -> date | None:
-    """schema 里的日期是 ISO 字符串（便于 JSON 往返），落 date 列前必须转回 date。
+    """ISO 字符串 / date → date。
 
-    为什么不在 schema 里直接用 date：pydantic 序列化成 JSON 时还是字符串，
-    而 store 是唯一一处需要真 date 对象的地方（否则 asyncpg 报 toordinal）。
+    schema 里日期是 ISO 字符串（便于 JSON 往返），但 asyncpg 的 date 参数
+    必须传 date 对象，传字符串会报 `'str' object has no attribute 'toordinal'`。
+    这个坑踩过两次：一次在落库，一次在按有效期过滤。
     """
     if not value:
         return None
@@ -95,6 +96,22 @@ async def save_rate_result(pool, doc_id: uuid.UUID, result: ParseResult) -> int:
     return len(result.tables)
 
 
+def _decode_json(value: Any, fallback):
+    """asyncpg 默认把 jsonb 返回成字符串，这里统一解成 Python 对象。
+
+    不解的话，`row["box_prices"][box]` 会报 TypeError（字符串下标必须是整数），
+    而这类错误会被工具的 try 包住变成一个含糊的 query_failed —— 实测踩过。
+    """
+    if value is None:
+        return fallback
+    if isinstance(value, (dict, list)):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return fallback
+
+
 async def query_rates(
     pool,
     *,
@@ -125,8 +142,16 @@ async def query_rates(
     if box:
         add("r.box_prices ->> ${n} IS NOT NULL", box)
     if valid_on:
-        add("(r.valid_from IS NULL OR r.valid_from <= ${n}::date) "
-            "AND (r.valid_to IS NULL OR r.valid_to >= ${n}::date)", valid_on)
+        # asyncpg 的 date 参数必须传 date 对象；传 ISO 字符串会报
+        # `'str' object has no attribute 'toordinal'`（与落库那次同类型坑）。
+        day = _as_date(valid_on)
+        if day is None:
+            raise ValueError(f"valid_on 不是合法日期：{valid_on}")
+        add(
+            "(r.valid_from IS NULL OR r.valid_from <= ${n}::date) "
+            "AND (r.valid_to IS NULL OR r.valid_to >= ${n}::date)",
+            day,
+        )
 
     args.append(min(max(limit, 1), 1000))
     sql = f"""
@@ -140,7 +165,15 @@ async def query_rates(
         LIMIT ${len(args)}
     """
     rows = await pool.fetch(sql, *args)
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        item = dict(r)
+        item["box_prices"] = _decode_json(item.get("box_prices"), {})
+        item["surcharges"] = _decode_json(item.get("surcharges"), [])
+        item["remarks"] = _decode_json(item.get("remarks"), [])
+        item["provenance"] = _decode_json(item.get("provenance"), {})
+        out.append(item)
+    return out
 
 
 async def aggregate_rates(pool, *, box: str, doc_ids: list[uuid.UUID] | None = None) -> dict:

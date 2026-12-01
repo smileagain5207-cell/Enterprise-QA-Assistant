@@ -322,6 +322,25 @@ docker compose -f docker-compose.yml -f docker-compose.compute.yml up -d
   拼错了模型收到的就是非法 JSON —— 这段单独抽成了 `merge_tool_delta()` 并有单测。
 
 SSE 新增两个事件，前端用它证明「这个数字是算出来的」：
+
+**当前三个工具**（模型自己选，最多 2 轮）：
+
+| 工具 | 做什么 | 为什么需要 |
+|---|---|---|
+| `run_compute` | 跑表达式/代码，算数值 | 模型口算会错 |
+| `query_rate_table` | 查结构化运价表（SQL） | 检索是 top-k 采样，聚合会漏行 |
+| （待做） | 受权限约束的二次检索 | — |
+
+`query_rate_table` 只在**本次检索命中的文档含结构化运价表**时才给模型，且查询范围
+限定在这些 doc_ids 内——模型就算改参数也查不到别人的报价。实测：
+
+```
+问：所有运价表里 20GP 加起来多少？最低多少、最高多少？
+→ query_rate_table {"action":"aggregate","box":"20GP"}
+← total=10920.0 min=1790.0 max=1850.0   （6 条，跨 xlsx + pdf）
+答：10,920 USD，最低 1,790，最高 1,850
+```
+
 ```jsonc
 // 开始算
 event: tool_start

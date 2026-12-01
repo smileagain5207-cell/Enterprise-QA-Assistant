@@ -194,6 +194,28 @@ async def test_auth_error_is_not_treated_as_tools_unsupported() -> None:
     ) is True
 
 
+@pytest.mark.asyncio
+async def test_empty_answer_after_tool_triggers_retry(fake_llm, monkeypatch) -> None:
+    """工具跑完但模型没吐字（上游空响应）→ 摘工具重试，不能把空白回答丢给用户。"""
+    make, _ = fake_llm
+    calls_seen = make(
+        [
+            [{"type": "tool_calls", "calls": [{"id": "c1", "name": "run_compute", "arguments": "{}"}]}],
+            [],                                                   # 空响应
+            [{"type": "content", "text": "退化后的回答"}],
+        ]
+    )
+
+    async def ok(name, arguments):
+        return {"path": "expr", "value": 1, "exit_code": 0}
+
+    monkeypatch.setattr(agent, "adispatch", ok)
+
+    events = [e async for e in agent.answer_stream("问题", [{"content": "资料"}])]
+    assert [e["t"] for e in events if e["type"] == "token"] == ["退化后的回答"]
+    assert calls_seen[2]["tools"] is None      # 第三次调用不再带工具
+
+
 def test_tool_audit_detail_has_no_code() -> None:
     detail = agent.tool_audit_detail(
         {"name": "run_compute", "path": "sandbox", "duration_ms": 700, "ok": True, "round": 1}

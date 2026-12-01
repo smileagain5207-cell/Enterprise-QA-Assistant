@@ -175,8 +175,13 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 def _on_tool(payload: dict) -> None:
                     tool_calls.append(payload)
 
+                # 本次检索命中的文档里如果有结构化运价表，就把 SQL 工具一同给模型：
+                # 聚合类问题走 SQL，比在文本片段里累加可靠。
+                rate_tool, rate_dispatcher = await _rate_tool_for(pool, rows)
+
                 async for evt in answer_stream(
-                    question, rows, history, on_usage=_on_usage, on_tool=_on_tool
+                    question, rows, history, on_usage=_on_usage, on_tool=_on_tool,
+                    extra_tools=rate_tool, dispatchers=rate_dispatcher,
                 ):
                     kind = evt.get("type")
                     if kind == "token":
@@ -273,6 +278,32 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
         media_type="text/event-stream",
         headers=headers,
     )
+
+
+async def _rate_tool_for(pool, rows: list[dict]):
+    """本次检索命中的文档里有没有结构化运价表？有则返回 (工具, 分派器)。
+
+    只允许查「本次命中的文档」：doc_ids 来自已过 ACL 的检索结果，
+    模型就算把参数换掉也查不到别人的报价。
+    """
+    from ..tables.tool import RATE_TOOL, run_rate_query
+
+    doc_ids = [uuid.UUID(str(r["doc_id"])) for r in rows if r.get("doc_id")]
+    if not doc_ids:
+        return None, None
+    try:
+        exists = await pool.fetchval(
+            "SELECT EXISTS(SELECT 1 FROM doc_tables WHERE doc_id = ANY($1::uuid[]))", doc_ids
+        )
+    except Exception:  # noqa: BLE001
+        return None, None
+    if not exists:
+        return None, None
+
+    async def _dispatch(_name: str, arguments) -> dict:
+        return await run_rate_query(pool, doc_ids, arguments)
+
+    return [RATE_TOOL], {"query_rate_table": _dispatch}
 
 
 @router.get("/conversations")

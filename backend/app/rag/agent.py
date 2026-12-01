@@ -77,14 +77,23 @@ async def answer_stream(
     on_usage: Callable[[dict], None] | None = None,
     on_tool: Callable[[dict], None] | None = None,
     max_rounds: int = MAX_TOOL_ROUNDS,
+    extra_tools: list[dict] | None = None,
+    dispatchers: dict[str, Callable] | None = None,
 ) -> AsyncIterator[dict]:
     """产出事件：token / tool_start / tool_result / warning。
 
     on_tool: 每次工具执行后回调一次（落审计用），参数是结果摘要，不含代码。
+    extra_tools / dispatchers: 额外工具（如运价表 SQL 查询），由调用方决定是否给、
+        并负责权限（dispatcher 闭包里带上本用户的可见范围）。
     """
     messages = build_messages(question, rows, history)
-    tools: list[dict] | None = [COMPUTE_TOOL] if settings.compute_enabled else None
+    tools: list[dict] | None = None
+    if settings.compute_enabled:
+        tools = [COMPUTE_TOOL]
+    if extra_tools:
+        tools = [*(tools or []), *extra_tools]
     rounds = 0
+    fallback_used = False
 
     while True:
         text_parts: list[str] = []
@@ -108,6 +117,13 @@ async def answer_stream(
             raise
 
         if not calls:
+            # 工具跑过、但模型一个字都没吐（上游偶发的空响应）：
+            # 撑掉工具再要一次，而不是把空白回答交给用户
+            if not text_parts and rounds > 0 and not fallback_used:
+                fallback_used = True
+                tools = None
+                log.warning("工具执行后模型未产出文字，摘掉工具重试一次")
+                continue
             return
 
         if rounds >= max_rounds:
@@ -129,7 +145,13 @@ async def answer_stream(
                 "round": rounds,
             }
             started = time.perf_counter()
-            result = await adispatch(name, raw_args)
+            handler = (dispatchers or {}).get(name)
+            if handler is None and name == TOOL_NAME:
+                handler = adispatch
+            if handler is None:
+                result = {"error": "unknown_tool", "detail": f"没有名为 {name} 的工具"}
+            else:
+                result = await handler(name, raw_args)
             elapsed_ms = int((time.perf_counter() - started) * 1000)
             payload = {
                 "type": "tool_result",

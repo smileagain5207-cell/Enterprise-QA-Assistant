@@ -205,7 +205,12 @@ def textify(rate_tables: list[RateTable], doc_name: str) -> list[str]:
             carrier = f"，船司 {rec.carrier}" if rec.carrier else ""
             lines.append(f"{route}{carrier}：{prices} {rec.currency}{validity}")
         if table.totals:
-            lines.append("合计：" + "，".join(f"{b} {v:g}" for b, v in sorted(table.totals.items())))
+            # 必须标清楚这是「本文件」的合计：否则模型会把单份文件的合计
+            # 当成全库合计（实测问“所有运价表 20GP 合计”，它回了 5460 而不是 10920）
+            scope = f"（仅 {doc_name} 这一份文件）" if doc_name else "（仅本文件）"
+            lines.append(
+                f"本文件合计{scope}：" + "，".join(f"{b} {v:g}" for b, v in sorted(table.totals.items()))
+            )
         if table.records and table.records[0].remarks:
             lines.append("备注：" + "；".join(table.records[0].remarks))
         out.append("\n".join(lines))
