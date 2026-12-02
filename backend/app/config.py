@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_timeout: float = 120.0
     llm_concurrency: int = 10
+    # 部分中转网关要求带会话头（opencode 的 x-opencode-session）；留空则进程内自动生成
+    llm_session_id: str = ""
 
     # ---- LLM 计费（元 / 千 token，用于成本核算；填 0 则不估算金额）----
     llm_price_prompt_per_1k: float = 0.0

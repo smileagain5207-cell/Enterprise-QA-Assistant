@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import uuid
 from collections.abc import AsyncIterator, Callable
 
 import httpx
@@ -12,6 +13,9 @@ import httpx
 from ..config import settings
 
 log = logging.getLogger(__name__)
+
+# 进程内固定一个会话 id：open code 网关靠它做路由；每次新建反而会让同一会话打到不同后端
+_DEFAULT_SESSION_ID = str(uuid.uuid4())
 
 # LLM 专用长连接客户端：进程内单例，在 lifespan/shutdown 里关闭。
 # 不每次新建的原因：每次问答都要重做 TCP+TLS 握手（上游往往异地），
@@ -105,6 +109,23 @@ def _notes_block(notes: list[str] | None) -> str:
     return f"【系统已查结构化数据，回答以此为准】\n{body}\n\n"
 
 
+def _llm_headers() -> dict[str, str]:
+    """OpenAI 兼容接口的请求头。
+
+    中转站差异：opencode 的网关要求带 `x-opencode-session`，否则返回
+    400 MissingSessionID（“cannot be routed efficiently”）。同一个会话尽量复用同一个 id，
+    这样上游能把请求固定到同一后端；进程内生成一次就够。
+    """
+    headers = {
+        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Content-Type": "application/json",
+    }
+    base = (settings.llm_base_url or "").lower()
+    if "opencode.ai" in base:
+        headers["x-opencode-session"] = settings.llm_session_id or _DEFAULT_SESSION_ID
+    return headers
+
+
 async def stream_chat(
     messages: list[dict],
     tools: list[dict] | None = None,
@@ -138,10 +159,7 @@ async def stream_chat(
         payload["parallel_tool_calls"] = False
 
     url = settings.llm_base_url.rstrip("/") + "/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
-        "Content-Type": "application/json",
-    }
+    headers = _llm_headers()
 
     acc: dict[int, dict] = {}
     async with llm_semaphore():
@@ -282,10 +300,7 @@ async def _complete_once(messages: list[dict], max_tokens: int = 128) -> str:
     resp = await _get_client().post(
         url,
         json=payload,
-        headers={
-            "Authorization": f"Bearer {settings.llm_api_key}",
-            "Content-Type": "application/json",
-        },
+        headers=_llm_headers(),
     )
     resp.raise_for_status()
     data = resp.json()
