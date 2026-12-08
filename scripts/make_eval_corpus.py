@@ -33,8 +33,8 @@ EVAL = ROOT / "_eval"
 CORPUS = EVAL / "corpus"
 sys.stdout.reconfigure(encoding="utf-8")
 
-from openpyxl import Workbook  # noqa: E402
-from openpyxl.styles import Alignment, Font  # noqa: E402
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
 
 SOFFICE = r"C:\Program Files\LibreOffice\program\soffice.exe"
 
@@ -239,7 +239,7 @@ POLICIES = [
 
 
 def build_policy_md(path: Path, idx: int) -> dict:
-    filename, title, sections = POLICIES[idx]
+    _filename, title, sections = POLICIES[idx]
     lines = [f"# {title}", ""]
     for head, text in sections:
         lines += [f"## {head}", "", text, ""]
@@ -268,7 +268,7 @@ def to_pdf(xlsx: Path, outdir: Path) -> Path | None:
             capture_output=True,
             timeout=180,
         )
-    except Exception:
+    except (subprocess.SubprocessError, OSError):
         return None
     pdf = outdir / (xlsx.stem + ".pdf")
     return pdf if pdf.exists() else None
@@ -479,7 +479,7 @@ def main() -> None:
 
     # ── 制度 md ──
     for i in range(len(POLICIES)):
-        filename, title, _ = POLICIES[i]
+        filename, _title, _ = POLICIES[i]
         path = CORPUS / "综合部" / filename
         policy = build_policy_md(path, i)
         docs.append(

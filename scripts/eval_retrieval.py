@@ -168,8 +168,8 @@ async def _load_doc_names(pool) -> dict:
 
 
 async def retrieve(query: str, k: int, mode: str, pool, names: dict, cache: _EmbedCache) -> list[dict]:
-    from app.rag.search import _acl_args  # noqa: F401  (确保模块已加载)
     from app.rag import search as S
+    from app.rag.search import _acl_args  # noqa: F401  (确保模块已加载)
 
     if mode == "hybrid":
         rows = await S.hybrid_search(query, top_k_final=k, user=ADMIN)
@@ -275,12 +275,11 @@ def run_ragas(records: list[dict], limit: int | None) -> dict:
 
     judge 走项目自己的 LLM（opencode 网关），所以要带上 x-opencode-session 头。
     """
+    from app.config import settings
     from langchain_openai import ChatOpenAI
-    from ragas import EvaluationDataset, SingleTurnSample, evaluate
+    from ragas import EvaluationDataset, RunConfig, SingleTurnSample, evaluate
     from ragas.llms import LangchainLLMWrapper
     from ragas.metrics import LLMContextPrecisionWithReference, LLMContextRecall
-
-    from app.config import settings
 
     headers = {"x-opencode-session": str(uuid.uuid4())} if "opencode" in settings.llm_base_url else {}
     llm = ChatOpenAI(
@@ -304,7 +303,9 @@ def run_ragas(records: list[dict], limit: int | None) -> dict:
     ]
     ds = EvaluationDataset(samples=samples)
     metrics = [LLMContextRecall(llm=judge), LLMContextPrecisionWithReference(llm=judge)]
-    result = evaluate(ds, metrics=metrics, show_progress=True, raise_exceptions=False)
+    # judge 走公网网关，默认 16 并发会打到超时；降到 6 并发、单请求 180s、重试 3 次
+    cfg = RunConfig(max_workers=6, timeout=180, max_retries=3)
+    result = evaluate(ds, metrics=metrics, show_progress=True, raise_exceptions=False, run_config=cfg)
     df = result.to_pandas()
     out = {}
     for col in ("context_recall", "llm_context_precision_with_reference"):
@@ -320,8 +321,8 @@ def run_ragas(records: list[dict], limit: int | None) -> dict:
 # ══════════════════════════════════════════════════════════════
 async def cmd_run(k: int, do_ragas: bool, ragas_limit: int | None, modes: list[str]) -> dict:
     from app.db import create_pool, ensure_schema, set_pool
-    from app.rag.embedder import get_embedder
     from app.rag import search as S
+    from app.rag.embedder import get_embedder
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     questions = golden["questions"]

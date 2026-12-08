@@ -261,6 +261,9 @@ npx tsc --noEmit         # 前端类型检查
 | 沙箱执行 | 700–850 ms | `python:3.12-slim` 冷启动，本机 Docker Desktop |
 | 逃逸验证（手工验收） | 6 类实测全部拦下 | fork 炸弹/内存炸弹/外联/写根 FS/读 shadow/死循环；自动化用例覆盖其中 3 类 |
 | 表格 6 样本 | 字段级 F1 1.000，合计勾稽通过 | `scripts/eval_rate_parse.py` |
+| 检索召回（离线） | Recall@6 **0.850** / MRR@6 **0.595** / nDCG@6 0.729（30 文档 · 84 切片 · 113 题） | `scripts/eval_retrieval.py run --k 6` |
+| 检索消融 | 纯 BM25 0.805 ｜ 纯向量 0.903 ｜ 混合 0.850（混合的 MRR 最优） | 同上，`--modes` 三路 |
+| 检索语义复核 | ragas context_recall **0.912** / context_precision **0.549** | `--ragas`，judge `deepseek-v4.1-flash` |
 | 表格还原缺陷（改造前） | 40 行 → 6 片，仅 1 片带表头 | 逐切片检查 `content` 首行 |
 | 聚合问答（改造前） | 全表合计答空；部门合计差 2.3 倍 | 40 行 xlsx |
 | 聚合问答（改造后） | `count=9 / total=20910.0`，答对 | 跨 xlsx + pdf + 图片三份运价表 |
@@ -309,7 +312,7 @@ npx tsc --noEmit         # 前端类型检查
 |---|---|---|
 | 单测 + 静态检查 | CI 卡 ruff / pytest / tsc，159 用例 | 保持；新增模块必须带边界用例 |
 | 表格回归 | `scripts/eval_rate_parse.py`（6 工整样本，F1 1.000）+ `scripts/eval_table_hard.py`（10 版式，字段准确率 **99.2%**） | 真实样本 ≥ 30 份；字段级准确率 ≥ 95%，合计勾稽 100% |
-| 检索召回 | 在线指标（零命中率、引用命中来源） | 离线 golden set（100–200 条，分编号型/语义型/多跳型）：Recall@6 ≥ 0.85、MRR@6 ≥ 0.7 |
+| 检索召回 | 离线 golden set 已落地：113 题（编号/语义/多跳）、三路消融，见 §6 与 `docs/检索评测.md`；当前 Recall@6 **0.850**（达标 ≥0.85）、MRR@6 **0.595**（未达标 0.7） | Recall@6 ≥ 0.85、MRR@6 ≥ 0.7；语料扩到 200+ 题，并补齐真实提问分布 |
 | 引用可核验 | `scripts/eval_citation.py`：**97.9%**（47/48 个关键数字可回溯，0 个无效引用） | 保持 ≥ 95%；新增问题类型同步入回归 |
 | 危险代码拦截 | `tests/test_attack_corpus.py`：22 条语料 **100%**（策略 20 + 容器 2） | 语料扩到 50+，覆盖文件/网络/资源/反射四类 |
 | Agent 成本 | `scripts/bench_agent_tokens.py`：**-72.4%**（10,441 → 2,878） | 保持不高于单步循环的 50% |
@@ -439,6 +442,10 @@ python scripts/parse_rate_sheet.py f    # 单文件解析：xlsx/xls/pdf/png 均
 python scripts/eval_rate_parse.py       # 工整样本回放：P/R/F1、合计勾稽、指纹稳定性
 python scripts/eval_table_hard.py       # 10 版式硬样本：字段准确率、漏项清单
 python scripts/eval_citation.py         # 引用可核验率（数字 → 引用全文/工具输出）
+python scripts/make_eval_corpus.py      # 造检索评测语料 + golden set（30 文档 / 113 题，幂等）
+python scripts/eval_retrieval.py ingest        # 灌进独立评测库 rag_eval（不碰线上库）
+python scripts/eval_retrieval.py run --k 6     # 检索评测：hybrid / bm25 / vector 三路消融
+python scripts/eval_retrieval.py run --ragas   # 追加 ragas 语义判分（慢，花钱）
 python scripts/bench_agent_tokens.py     # 单步循环 vs 显式计划的 token 对比
 python scripts/agent_tool_demo.py       # 假上游 LLM 跑真链路（工具调用/回灌/再生成）
 ```
