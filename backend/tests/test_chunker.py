@@ -25,6 +25,22 @@ def test_chunk_seq_is_continuous() -> None:
     assert [c["seq"] for c in chunks] == list(range(len(chunks)))
 
 
+def test_short_sections_are_not_dropped() -> None:
+    """短条文文档不能被切出 0 片。
+
+    回归用例：制度类文档每个小节只有一行（<20 字），旧实现里 `_pack` 的
+    「去掉重叠尾巴」清洗会把它们全部过滤掉，整篇文档变成 0 片 → 入库报
+    「未从该文件识别到可用内容」。
+    """
+    text = (
+        "# 数据权限分级\n\n## 公开级\n\n1 级，全公司可见\n\n"
+        "## 部门级\n\n2 级，仅本部门可见\n\n## 个人级\n\n3 级，仅上传者可见"
+    )
+    chunks = chunk_text(text, chunk_size=700, chunk_overlap=120)
+    assert chunks, "短条目文档不应切出 0 片"
+    assert "仅本部门可见" in "".join(c["content"] for c in chunks)
+
+
 def test_page_locator_hits_right_page() -> None:
     pages = ["alpha beta", "gamma delta", "epsilon zeta"]
     loc = PageLocator(pages)

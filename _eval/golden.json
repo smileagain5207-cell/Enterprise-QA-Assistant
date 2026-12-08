@@ -1,0 +1,2201 @@
+{
+  "version": 1,
+  "note": "合成语料 + 规则标注；价格跨文档故意撞号，用于检验检索是否定位到正确文档与航线",
+  "docs": [
+    {
+      "filename": "MAERSK-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\MAERSK-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-MAERSK-2026-01",
+      "carrier_idx": 0,
+      "period_idx": 0
+    },
+    {
+      "filename": "MAERSK-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\MAERSK-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-MAERSK-2026-02",
+      "carrier_idx": 0,
+      "period_idx": 1
+    },
+    {
+      "filename": "COSCO-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\COSCO-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-COSCO-2026-01",
+      "carrier_idx": 1,
+      "period_idx": 0
+    },
+    {
+      "filename": "COSCO-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\COSCO-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-COSCO-2026-02",
+      "carrier_idx": 1,
+      "period_idx": 1
+    },
+    {
+      "filename": "ONE-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\ONE-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-ONE-2026-01",
+      "carrier_idx": 2,
+      "period_idx": 0
+    },
+    {
+      "filename": "ONE-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\ONE-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-ONE-2026-02",
+      "carrier_idx": 2,
+      "period_idx": 1
+    },
+    {
+      "filename": "EVERGREEN-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\EVERGREEN-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-EVERGREEN-2026-01",
+      "carrier_idx": 3,
+      "period_idx": 0
+    },
+    {
+      "filename": "EVERGREEN-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\EVERGREEN-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-EVERGREEN-2026-02",
+      "carrier_idx": 3,
+      "period_idx": 1
+    },
+    {
+      "filename": "OOCL-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\OOCL-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-OOCL-2026-01",
+      "carrier_idx": 4,
+      "period_idx": 0
+    },
+    {
+      "filename": "OOCL-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\OOCL-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-OOCL-2026-02",
+      "carrier_idx": 4,
+      "period_idx": 1
+    },
+    {
+      "filename": "CMA-2026-01-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\CMA-2026-01-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-CMA-2026-01",
+      "carrier_idx": 5,
+      "period_idx": 0
+    },
+    {
+      "filename": "CMA-2026-02-运价.xlsx",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\CMA-2026-02-运价.xlsx",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-CMA-2026-02",
+      "carrier_idx": 5,
+      "period_idx": 1
+    },
+    {
+      "filename": "MAERSK-2026-01-运价.pdf",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\MAERSK-2026-01-运价.pdf",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-MAERSK-2026-01",
+      "duplicate": true,
+      "carrier_idx": 0,
+      "period_idx": 0
+    },
+    {
+      "filename": "ONE-2026-01-运价.pdf",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\ONE-2026-01-运价.pdf",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-ONE-2026-01",
+      "duplicate": true,
+      "carrier_idx": 2,
+      "period_idx": 0
+    },
+    {
+      "filename": "OOCL-2026-01-运价.pdf",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\海运部\\OOCL-2026-01-运价.pdf",
+      "department": "海运部",
+      "kind": "rate",
+      "group": "rate-OOCL-2026-01",
+      "duplicate": true,
+      "carrier_idx": 4,
+      "period_idx": 0
+    },
+    {
+      "filename": "采购合同-某运维服务有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-某运维服务有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-某运维服务有限公司.md",
+      "contract": {
+        "supplier": "某运维服务有限公司",
+        "amount": 128400,
+        "tax": 6,
+        "pay": "验收后 30 日内付清",
+        "penalty": "延期每日千分之三",
+        "months": 12
+      }
+    },
+    {
+      "filename": "采购合同-华东仓储物流有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-华东仓储物流有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-华东仓储物流有限公司.md",
+      "contract": {
+        "supplier": "华东仓储物流有限公司",
+        "amount": 268000,
+        "tax": 9,
+        "pay": "月结，次月 15 日",
+        "penalty": "延期每日千分之五",
+        "months": 24
+      }
+    },
+    {
+      "filename": "采购合同-杭州云算科技有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-杭州云算科技有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-杭州云算科技有限公司.md",
+      "contract": {
+        "supplier": "杭州云算科技有限公司",
+        "amount": 96000,
+        "tax": 6,
+        "pay": "预付 30%，验收后付尾款",
+        "penalty": "延期每日千分之二",
+        "months": 12
+      }
+    },
+    {
+      "filename": "采购合同-深圳智造设备有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-深圳智造设备有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-深圳智造设备有限公司.md",
+      "contract": {
+        "supplier": "深圳智造设备有限公司",
+        "amount": 415000,
+        "tax": 13,
+        "pay": "到货验收后 45 日",
+        "penalty": "延期每日千分之一",
+        "months": 18
+      }
+    },
+    {
+      "filename": "采购合同-北京数安咨询有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-北京数安咨询有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-北京数安咨询有限公司.md",
+      "contract": {
+        "supplier": "北京数安咨询有限公司",
+        "amount": 52000,
+        "tax": 3,
+        "pay": "一次性付清",
+        "penalty": "延期每日千分之三",
+        "months": 6
+      }
+    },
+    {
+      "filename": "采购合同-广州港通报关服务有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-广州港通报关服务有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-广州港通报关服务有限公司.md",
+      "contract": {
+        "supplier": "广州港通报关服务有限公司",
+        "amount": 73400,
+        "tax": 6,
+        "pay": "月结 30 日",
+        "penalty": "延期每日千分之四",
+        "months": 12
+      }
+    },
+    {
+      "filename": "采购合同-苏州精密模具制造厂.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-苏州精密模具制造厂.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-苏州精密模具制造厂.md",
+      "contract": {
+        "supplier": "苏州精密模具制造厂",
+        "amount": 189600,
+        "tax": 13,
+        "pay": "预付 50%，余款发货前",
+        "penalty": "延期每日千分之二",
+        "months": 9
+      }
+    },
+    {
+      "filename": "采购合同-天津远洋船务代理有限公司.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\采购合同-天津远洋船务代理有限公司.md",
+      "department": "采购部",
+      "kind": "contract",
+      "group": "采购合同-天津远洋船务代理有限公司.md",
+      "contract": {
+        "supplier": "天津远洋船务代理有限公司",
+        "amount": 158300,
+        "tax": 9,
+        "pay": "月结，次月 10 日",
+        "penalty": "延期每日千分之三",
+        "months": 24
+      }
+    },
+    {
+      "filename": "差旅费用标准.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\综合部\\差旅费用标准.md",
+      "department": "综合部",
+      "kind": "policy",
+      "group": "差旅费用标准.md",
+      "policy": {
+        "title": "差旅费用标准",
+        "sections": [
+          [
+            "住宿标准",
+            "一线城市 450 元/晚，二线城市 350 元/晚，其他城市 280 元/晚"
+          ],
+          [
+            "交通标准",
+            "高铁二等座，飞机经济舱，市内交通实报实销"
+          ],
+          [
+            "补贴标准",
+            "出差补贴 80 元/天，含餐费与杂费"
+          ]
+        ]
+      }
+    },
+    {
+      "filename": "报销管理制度.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\综合部\\报销管理制度.md",
+      "department": "综合部",
+      "kind": "policy",
+      "group": "报销管理制度.md",
+      "policy": {
+        "title": "报销管理制度",
+        "sections": [
+          [
+            "单据要求",
+            "发票抬头必须为公司全称，单张超过 5000 元需附合同"
+          ],
+          [
+            "时效要求",
+            "费用发生后 60 日内提交报销，逾期不予受理"
+          ],
+          [
+            "审批流程",
+            "部门负责人 → 财务复核 → 总经理审批，三级"
+          ]
+        ]
+      }
+    },
+    {
+      "filename": "采购流程规范.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\综合部\\采购流程规范.md",
+      "department": "综合部",
+      "kind": "policy",
+      "group": "采购流程规范.md",
+      "policy": {
+        "title": "采购流程规范",
+        "sections": [
+          [
+            "比价要求",
+            "单笔超过 50000 元必须取得三家以上供应商报价"
+          ],
+          [
+            "招标门槛",
+            "单笔超过 300000 元必须走公开招标"
+          ],
+          [
+            "合同签署",
+            "合同金额 10 万元以上须经法务审核"
+          ]
+        ]
+      }
+    },
+    {
+      "filename": "数据权限分级.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\综合部\\数据权限分级.md",
+      "department": "综合部",
+      "kind": "policy",
+      "group": "数据权限分级.md",
+      "policy": {
+        "title": "数据权限分级",
+        "sections": [
+          [
+            "公开级",
+            "1 级，全公司可见，如制度公告"
+          ],
+          [
+            "部门级",
+            "2 级，仅本部门可见，如运价与合同"
+          ],
+          [
+            "个人级",
+            "3 级，仅上传者可见，如草稿与内部询价"
+          ]
+        ]
+      }
+    },
+    {
+      "filename": "保密与安全要求.md",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\综合部\\保密与安全要求.md",
+      "department": "综合部",
+      "kind": "policy",
+      "group": "保密与安全要求.md",
+      "policy": {
+        "title": "保密与安全要求",
+        "sections": [
+          [
+            "数据外发",
+            "客户名单与运价数据禁止外发，违者按泄密处理"
+          ],
+          [
+            "账号管理",
+            "账号不得共享，离职当日禁用，密码 90 天更换"
+          ]
+        ]
+      }
+    },
+    {
+      "filename": "合同台账-1.csv",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\合同台账-1.csv",
+      "department": "采购部",
+      "kind": "ledger",
+      "group": "合同台账-1.csv"
+    },
+    {
+      "filename": "合同台账-2.csv",
+      "path": "D:\\桌面\\RAG项目\\_eval\\corpus\\采购部\\合同台账-2.csv",
+      "department": "采购部",
+      "kind": "ledger",
+      "group": "合同台账-2.csv"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q001",
+      "type": "numbered",
+      "question": "2026年1月，MAERSK 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2350"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-01-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2350 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q002",
+      "type": "numbered",
+      "question": "2026年1月，MAERSK 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2550"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-01-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2550 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q003",
+      "type": "numbered",
+      "question": "2026年1月，MAERSK 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2480"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-01-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2480 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q004",
+      "type": "numbered",
+      "question": "2026年2月，MAERSK 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-02-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2600 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q005",
+      "type": "numbered",
+      "question": "2026年2月，MAERSK 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2500"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-02-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2500 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q006",
+      "type": "numbered",
+      "question": "2026年2月，MAERSK 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2380"
+          ]
+        }
+      ],
+      "note": "MAERSK-2026-02-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2380 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q007",
+      "type": "numbered",
+      "question": "2026年1月，COSCO 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2380"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-01-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2380 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q008",
+      "type": "numbered",
+      "question": "2026年1月，COSCO 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2350"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-01-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2350 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q009",
+      "type": "numbered",
+      "question": "2026年1月，COSCO 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2550"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-01-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2550 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q010",
+      "type": "numbered",
+      "question": "2026年2月，COSCO 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2420"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-02-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2420 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q011",
+      "type": "numbered",
+      "question": "2026年2月，COSCO 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-02-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2600 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q012",
+      "type": "numbered",
+      "question": "2026年2月，COSCO 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2500"
+          ]
+        }
+      ],
+      "note": "COSCO-2026-02-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2500 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q013",
+      "type": "numbered",
+      "question": "2026年1月，ONE 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2500"
+          ]
+        }
+      ],
+      "note": "ONE-2026-01-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2500 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q014",
+      "type": "numbered",
+      "question": "2026年1月，ONE 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2380"
+          ]
+        }
+      ],
+      "note": "ONE-2026-01-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2380 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q015",
+      "type": "numbered",
+      "question": "2026年1月，ONE 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2350"
+          ]
+        }
+      ],
+      "note": "ONE-2026-01-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2350 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q016",
+      "type": "numbered",
+      "question": "2026年2月，ONE 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2290"
+          ]
+        }
+      ],
+      "note": "ONE-2026-02-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2290 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q017",
+      "type": "numbered",
+      "question": "2026年2月，ONE 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2420"
+          ]
+        }
+      ],
+      "note": "ONE-2026-02-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2420 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q018",
+      "type": "numbered",
+      "question": "2026年2月，ONE 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "ONE-2026-02-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2600 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q019",
+      "type": "numbered",
+      "question": "2026年1月，EVERGREEN 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-01-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2600 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q020",
+      "type": "numbered",
+      "question": "2026年1月，EVERGREEN 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2500"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-01-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2500 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q021",
+      "type": "numbered",
+      "question": "2026年1月，EVERGREEN 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2380"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-01-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2380 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q022",
+      "type": "numbered",
+      "question": "2026年2月，EVERGREEN 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2700"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-02-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2700 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q023",
+      "type": "numbered",
+      "question": "2026年2月，EVERGREEN 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2290"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-02-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2290 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q024",
+      "type": "numbered",
+      "question": "2026年2月，EVERGREEN 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2420"
+          ]
+        }
+      ],
+      "note": "EVERGREEN-2026-02-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2420 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q025",
+      "type": "numbered",
+      "question": "2026年1月，OOCL 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2420"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-01-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2420 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q026",
+      "type": "numbered",
+      "question": "2026年1月，OOCL 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-01-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2600 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q027",
+      "type": "numbered",
+      "question": "2026年1月，OOCL 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2500"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-01-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2500 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q028",
+      "type": "numbered",
+      "question": "2026年2月，OOCL 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2560"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-02-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2560 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q029",
+      "type": "numbered",
+      "question": "2026年2月，OOCL 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2700"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-02-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2700 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q030",
+      "type": "numbered",
+      "question": "2026年2月，OOCL 从深圳到汉堡的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2290"
+          ]
+        }
+      ],
+      "note": "OOCL-2026-02-运价.xlsx 第深圳-汉堡行",
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2290 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q031",
+      "type": "numbered",
+      "question": "2026年1月，CMA 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2290"
+          ]
+        }
+      ],
+      "note": "CMA-2026-01-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2290 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q032",
+      "type": "numbered",
+      "question": "2026年1月，CMA 从上海到长滩的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2420"
+          ]
+        }
+      ],
+      "note": "CMA-2026-01-运价.xlsx 第上海-长滩行",
+      "reference": "上海 到 长滩 的 40HQ 报价为 2420 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q033",
+      "type": "numbered",
+      "question": "2026年1月，CMA 从宁波到纽约的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "40HQ",
+            "2600"
+          ]
+        }
+      ],
+      "note": "CMA-2026-01-运价.xlsx 第宁波-纽约行",
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2600 USD（有效期 2026-01-01 至 2026-02-15）"
+    },
+    {
+      "id": "q034",
+      "type": "numbered",
+      "question": "2026年2月，CMA 从上海到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2450"
+          ]
+        }
+      ],
+      "note": "CMA-2026-02-运价.xlsx 第上海-洛杉矶行",
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2450 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q035",
+      "type": "numbered",
+      "question": "2026年2月，CMA 从宁波到洛杉矶的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2560"
+          ]
+        }
+      ],
+      "note": "CMA-2026-02-运价.xlsx 第宁波-洛杉矶行",
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2560 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q036",
+      "type": "numbered",
+      "question": "2026年2月，CMA 从上海到鹿特丹的 40HQ 报价是多少美元？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "40HQ",
+            "2700"
+          ]
+        }
+      ],
+      "note": "CMA-2026-02-运价.xlsx 第上海-鹿特丹行",
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2700 USD（有效期 2026-02-01 至 2026-03-31）"
+    },
+    {
+      "id": "q037",
+      "type": "numbered",
+      "question": "某运维服务有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-某运维服务有限公司.md",
+          "must_contain": [
+            "128400"
+          ]
+        }
+      ],
+      "reference": "合同金额为 128400 元"
+    },
+    {
+      "id": "q038",
+      "type": "numbered",
+      "question": "某运维服务有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-某运维服务有限公司.md",
+          "must_contain": [
+            "6%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 6%"
+    },
+    {
+      "id": "q039",
+      "type": "numbered",
+      "question": "华东仓储物流有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-华东仓储物流有限公司.md",
+          "must_contain": [
+            "268000"
+          ]
+        }
+      ],
+      "reference": "合同金额为 268000 元"
+    },
+    {
+      "id": "q040",
+      "type": "numbered",
+      "question": "华东仓储物流有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-华东仓储物流有限公司.md",
+          "must_contain": [
+            "9%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 9%"
+    },
+    {
+      "id": "q041",
+      "type": "numbered",
+      "question": "杭州云算科技有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-杭州云算科技有限公司.md",
+          "must_contain": [
+            "96000"
+          ]
+        }
+      ],
+      "reference": "合同金额为 96000 元"
+    },
+    {
+      "id": "q042",
+      "type": "numbered",
+      "question": "杭州云算科技有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-杭州云算科技有限公司.md",
+          "must_contain": [
+            "6%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 6%"
+    },
+    {
+      "id": "q043",
+      "type": "numbered",
+      "question": "深圳智造设备有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-深圳智造设备有限公司.md",
+          "must_contain": [
+            "415000"
+          ]
+        }
+      ],
+      "reference": "合同金额为 415000 元"
+    },
+    {
+      "id": "q044",
+      "type": "numbered",
+      "question": "深圳智造设备有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-深圳智造设备有限公司.md",
+          "must_contain": [
+            "13%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 13%"
+    },
+    {
+      "id": "q045",
+      "type": "numbered",
+      "question": "北京数安咨询有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-北京数安咨询有限公司.md",
+          "must_contain": [
+            "52000"
+          ]
+        }
+      ],
+      "reference": "合同金额为 52000 元"
+    },
+    {
+      "id": "q046",
+      "type": "numbered",
+      "question": "北京数安咨询有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-北京数安咨询有限公司.md",
+          "must_contain": [
+            "3%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 3%"
+    },
+    {
+      "id": "q047",
+      "type": "numbered",
+      "question": "广州港通报关服务有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-广州港通报关服务有限公司.md",
+          "must_contain": [
+            "73400"
+          ]
+        }
+      ],
+      "reference": "合同金额为 73400 元"
+    },
+    {
+      "id": "q048",
+      "type": "numbered",
+      "question": "广州港通报关服务有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-广州港通报关服务有限公司.md",
+          "must_contain": [
+            "6%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 6%"
+    },
+    {
+      "id": "q049",
+      "type": "numbered",
+      "question": "苏州精密模具制造厂 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-苏州精密模具制造厂.md",
+          "must_contain": [
+            "189600"
+          ]
+        }
+      ],
+      "reference": "合同金额为 189600 元"
+    },
+    {
+      "id": "q050",
+      "type": "numbered",
+      "question": "苏州精密模具制造厂 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-苏州精密模具制造厂.md",
+          "must_contain": [
+            "13%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 13%"
+    },
+    {
+      "id": "q051",
+      "type": "numbered",
+      "question": "天津远洋船务代理有限公司 的合同金额是多少元？",
+      "expected": [
+        {
+          "group": "采购合同-天津远洋船务代理有限公司.md",
+          "must_contain": [
+            "158300"
+          ]
+        }
+      ],
+      "reference": "合同金额为 158300 元"
+    },
+    {
+      "id": "q052",
+      "type": "numbered",
+      "question": "天津远洋船务代理有限公司 这份合同的增值税税率是多少？",
+      "expected": [
+        {
+          "group": "采购合同-天津远洋船务代理有限公司.md",
+          "must_contain": [
+            "9%"
+          ]
+        }
+      ],
+      "reference": "增值税税率为 9%"
+    },
+    {
+      "id": "q053",
+      "type": "numbered",
+      "question": "差旅费用标准里关于「住宿标准」是怎么规定的？",
+      "expected": [
+        {
+          "group": "差旅费用标准.md",
+          "must_contain": [
+            "450"
+          ]
+        }
+      ],
+      "note": "一线城市 450 元/晚，二线城市 350 元/晚，其他城市 280 元/晚",
+      "reference": "一线城市 450 元/晚，二线城市 350 元/晚，其他城市 280 元/晚"
+    },
+    {
+      "id": "q054",
+      "type": "numbered",
+      "question": "报销管理制度里关于「单据要求」是怎么规定的？",
+      "expected": [
+        {
+          "group": "报销管理制度.md",
+          "must_contain": [
+            "5000"
+          ]
+        }
+      ],
+      "note": "发票抬头必须为公司全称，单张超过 5000 元需附合同",
+      "reference": "发票抬头必须为公司全称，单张超过 5000 元需附合同"
+    },
+    {
+      "id": "q055",
+      "type": "numbered",
+      "question": "采购流程规范里关于「比价要求」是怎么规定的？",
+      "expected": [
+        {
+          "group": "采购流程规范.md",
+          "must_contain": [
+            "50000"
+          ]
+        }
+      ],
+      "note": "单笔超过 50000 元必须取得三家以上供应商报价",
+      "reference": "单笔超过 50000 元必须取得三家以上供应商报价"
+    },
+    {
+      "id": "q056",
+      "type": "numbered",
+      "question": "保密与安全要求里关于「账号管理」是怎么规定的？",
+      "expected": [
+        {
+          "group": "保密与安全要求.md",
+          "must_contain": [
+            "90"
+          ]
+        }
+      ],
+      "note": "账号不得共享，离职当日禁用，密码 90 天更换",
+      "reference": "账号不得共享，离职当日禁用，密码 90 天更换"
+    },
+    {
+      "id": "q057",
+      "type": "semantic",
+      "question": "2026年1月，马士基这条从上海走Los Angeles的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2350 USD"
+    },
+    {
+      "id": "q058",
+      "type": "semantic",
+      "question": "2026年1月出运，马士基承运，宁波到洛杉矶，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2550"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2550 USD"
+    },
+    {
+      "id": "q059",
+      "type": "semantic",
+      "question": "MAERSK（马士基）2026年1月 深圳—Hamburg 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2480"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2480 USD"
+    },
+    {
+      "id": "q060",
+      "type": "semantic",
+      "question": "2026年2月，马士基这条从上海走Long Beach的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q061",
+      "type": "semantic",
+      "question": "2026年2月出运，马士基承运，宁波到纽约，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2500 USD"
+    },
+    {
+      "id": "q062",
+      "type": "semantic",
+      "question": "MAERSK（马士基）2026年2月 上海—Los Angeles 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2380"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2380 USD"
+    },
+    {
+      "id": "q063",
+      "type": "semantic",
+      "question": "2026年1月，中远海控这条从上海走Long Beach的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2380 USD"
+    },
+    {
+      "id": "q064",
+      "type": "semantic",
+      "question": "2026年1月出运，中远海控承运，宁波到纽约，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2350 USD"
+    },
+    {
+      "id": "q065",
+      "type": "semantic",
+      "question": "COSCO（中远海控）2026年1月 上海—Rotterdam 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2550"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2550 USD"
+    },
+    {
+      "id": "q066",
+      "type": "semantic",
+      "question": "2026年2月，中远海控这条从宁波走Los Angeles的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2420 USD"
+    },
+    {
+      "id": "q067",
+      "type": "semantic",
+      "question": "2026年2月出运，中远海控承运，深圳到汉堡，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q068",
+      "type": "semantic",
+      "question": "COSCO（中远海控）2026年2月 上海—Long Beach 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2500 USD"
+    },
+    {
+      "id": "q069",
+      "type": "semantic",
+      "question": "2026年1月，海洋网联这条从宁波走Los Angeles的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2500 USD"
+    },
+    {
+      "id": "q070",
+      "type": "semantic",
+      "question": "2026年1月出运，海洋网联承运，深圳到汉堡，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2380 USD"
+    },
+    {
+      "id": "q071",
+      "type": "semantic",
+      "question": "ONE（海洋网联）2026年1月 上海—Los Angeles 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2350 USD"
+    },
+    {
+      "id": "q072",
+      "type": "semantic",
+      "question": "2026年2月，海洋网联这条从宁波走New York的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2290 USD"
+    },
+    {
+      "id": "q073",
+      "type": "semantic",
+      "question": "2026年2月出运，海洋网联承运，上海到鹿特丹，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2420 USD"
+    },
+    {
+      "id": "q074",
+      "type": "semantic",
+      "question": "ONE（海洋网联）2026年2月 宁波—Los Angeles 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q075",
+      "type": "semantic",
+      "question": "2026年1月，长荣海运这条从宁波走New York的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q076",
+      "type": "semantic",
+      "question": "2026年1月出运，长荣海运承运，上海到鹿特丹，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2500 USD"
+    },
+    {
+      "id": "q077",
+      "type": "semantic",
+      "question": "EVERGREEN（长荣海运）2026年1月 上海—Long Beach 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2380 USD"
+    },
+    {
+      "id": "q078",
+      "type": "semantic",
+      "question": "2026年2月，长荣海运这条从深圳走Hamburg的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2700 USD"
+    },
+    {
+      "id": "q079",
+      "type": "semantic",
+      "question": "2026年2月出运，长荣海运承运，上海到洛杉矶，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2290 USD"
+    },
+    {
+      "id": "q080",
+      "type": "semantic",
+      "question": "EVERGREEN（长荣海运）2026年2月 宁波—New York 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2420 USD"
+    },
+    {
+      "id": "q081",
+      "type": "semantic",
+      "question": "2026年1月，东方海外这条从深圳走Hamburg的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2420 USD"
+    },
+    {
+      "id": "q082",
+      "type": "semantic",
+      "question": "2026年1月出运，东方海外承运，上海到洛杉矶，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q083",
+      "type": "semantic",
+      "question": "OOCL（东方海外）2026年1月 宁波—Los Angeles 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2500 USD"
+    },
+    {
+      "id": "q084",
+      "type": "semantic",
+      "question": "2026年2月，东方海外这条从上海走Rotterdam的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2560"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2560 USD"
+    },
+    {
+      "id": "q085",
+      "type": "semantic",
+      "question": "2026年2月出运，东方海外承运，上海到长滩，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2700 USD"
+    },
+    {
+      "id": "q086",
+      "type": "semantic",
+      "question": "OOCL（东方海外）2026年2月 深圳—Hamburg 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        }
+      ],
+      "reference": "深圳 到 汉堡 的 40HQ 报价为 2290 USD"
+    },
+    {
+      "id": "q087",
+      "type": "semantic",
+      "question": "2026年1月，达飞轮船这条从上海走Rotterdam的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2290"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2290 USD"
+    },
+    {
+      "id": "q088",
+      "type": "semantic",
+      "question": "2026年1月出运，达飞轮船承运，上海到长滩，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "reference": "上海 到 长滩 的 40HQ 报价为 2420 USD"
+    },
+    {
+      "id": "q089",
+      "type": "semantic",
+      "question": "CMA（达飞轮船）2026年1月 宁波—New York 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "reference": "宁波 到 纽约 的 40HQ 报价为 2600 USD"
+    },
+    {
+      "id": "q090",
+      "type": "semantic",
+      "question": "2026年2月，达飞轮船这条从上海走Los Angeles的线，四十尺高柜报多少美金？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2450"
+          ]
+        }
+      ],
+      "reference": "上海 到 洛杉矶 的 40HQ 报价为 2450 USD"
+    },
+    {
+      "id": "q091",
+      "type": "semantic",
+      "question": "2026年2月出运，达飞轮船承运，宁波到洛杉矶，大柜（40尺高柜）什么价？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2560"
+          ]
+        }
+      ],
+      "reference": "宁波 到 洛杉矶 的 40HQ 报价为 2560 USD"
+    },
+    {
+      "id": "q092",
+      "type": "semantic",
+      "question": "CMA（达飞轮船）2026年2月 上海—Rotterdam 航线，40 尺高柜的美元运价是多少？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "reference": "上海 到 鹿特丹 的 40HQ 报价为 2700 USD"
+    },
+    {
+      "id": "q093",
+      "type": "multihop",
+      "question": "2026年1月，MAERSK 和 OOCL 在上海到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        },
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "MAERSK 2350 vs OOCL 2600",
+      "reference": "MAERSK 40HQ 2350 USD，OOCL 40HQ 2600 USD，MAERSK 更便宜，相差 250 USD"
+    },
+    {
+      "id": "q094",
+      "type": "multihop",
+      "question": "2026年1月，COSCO 和 CMA 在上海到长滩航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        },
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "note": "COSCO 2380 vs CMA 2420",
+      "reference": "COSCO 40HQ 2380 USD，CMA 40HQ 2420 USD，COSCO 更便宜，相差 40 USD"
+    },
+    {
+      "id": "q095",
+      "type": "multihop",
+      "question": "2026年1月，ONE 和 MAERSK 在宁波到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2500"
+          ]
+        },
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2550"
+          ]
+        }
+      ],
+      "note": "ONE 2500 vs MAERSK 2550",
+      "reference": "ONE 40HQ 2500 USD，MAERSK 40HQ 2550 USD，ONE 更便宜，相差 50 USD"
+    },
+    {
+      "id": "q096",
+      "type": "multihop",
+      "question": "2026年1月，COSCO 和 EVERGREEN 在宁波到纽约航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        },
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "COSCO 2350 vs EVERGREEN 2600",
+      "reference": "COSCO 40HQ 2350 USD，EVERGREEN 40HQ 2600 USD，COSCO 更便宜，相差 250 USD"
+    },
+    {
+      "id": "q097",
+      "type": "multihop",
+      "question": "2026年1月，COSCO 和 CMA 在宁波到纽约航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2350"
+          ]
+        },
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "COSCO 2350 vs CMA 2600",
+      "reference": "COSCO 40HQ 2350 USD，CMA 40HQ 2600 USD，COSCO 更便宜，相差 250 USD"
+    },
+    {
+      "id": "q098",
+      "type": "multihop",
+      "question": "2026年1月，ONE 和 OOCL 在深圳到汉堡航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        },
+        {
+          "group": "rate-OOCL-2026-01",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "note": "ONE 2380 vs OOCL 2420",
+      "reference": "ONE 40HQ 2380 USD，OOCL 40HQ 2420 USD，ONE 更便宜，相差 40 USD"
+    },
+    {
+      "id": "q099",
+      "type": "multihop",
+      "question": "2026年1月，ONE 和 MAERSK 在深圳到汉堡航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-01",
+          "must_contain": [
+            "2380"
+          ]
+        },
+        {
+          "group": "rate-MAERSK-2026-01",
+          "must_contain": [
+            "2480"
+          ]
+        }
+      ],
+      "note": "ONE 2380 vs MAERSK 2480",
+      "reference": "ONE 40HQ 2380 USD，MAERSK 40HQ 2480 USD，ONE 更便宜，相差 100 USD"
+    },
+    {
+      "id": "q100",
+      "type": "multihop",
+      "question": "2026年1月，CMA 和 EVERGREEN 在上海到鹿特丹航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-EVERGREEN-2026-01",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "note": "CMA 2290 vs EVERGREEN 2500",
+      "reference": "CMA 40HQ 2290 USD，EVERGREEN 40HQ 2500 USD，CMA 更便宜，相差 210 USD"
+    },
+    {
+      "id": "q101",
+      "type": "multihop",
+      "question": "2026年1月，CMA 和 COSCO 在上海到鹿特丹航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-CMA-2026-01",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-COSCO-2026-01",
+          "must_contain": [
+            "2550"
+          ]
+        }
+      ],
+      "note": "CMA 2290 vs COSCO 2550",
+      "reference": "CMA 40HQ 2290 USD，COSCO 40HQ 2550 USD，CMA 更便宜，相差 260 USD"
+    },
+    {
+      "id": "q102",
+      "type": "multihop",
+      "question": "2026年2月，EVERGREEN 和 MAERSK 在上海到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2380"
+          ]
+        }
+      ],
+      "note": "EVERGREEN 2290 vs MAERSK 2380",
+      "reference": "EVERGREEN 40HQ 2290 USD，MAERSK 40HQ 2380 USD，EVERGREEN 更便宜，相差 90 USD"
+    },
+    {
+      "id": "q103",
+      "type": "multihop",
+      "question": "2026年2月，EVERGREEN 和 CMA 在上海到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2450"
+          ]
+        }
+      ],
+      "note": "EVERGREEN 2290 vs CMA 2450",
+      "reference": "EVERGREEN 40HQ 2290 USD，CMA 40HQ 2450 USD，EVERGREEN 更便宜，相差 160 USD"
+    },
+    {
+      "id": "q104",
+      "type": "multihop",
+      "question": "2026年2月，COSCO 和 MAERSK 在上海到长滩航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2500"
+          ]
+        },
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "COSCO 2500 vs MAERSK 2600",
+      "reference": "COSCO 40HQ 2500 USD，MAERSK 40HQ 2600 USD，COSCO 更便宜，相差 100 USD"
+    },
+    {
+      "id": "q105",
+      "type": "multihop",
+      "question": "2026年2月，COSCO 和 OOCL 在上海到长滩航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2500"
+          ]
+        },
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "note": "COSCO 2500 vs OOCL 2700",
+      "reference": "COSCO 40HQ 2500 USD，OOCL 40HQ 2700 USD，COSCO 更便宜，相差 200 USD"
+    },
+    {
+      "id": "q106",
+      "type": "multihop",
+      "question": "2026年2月，COSCO 和 CMA 在宁波到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        },
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2560"
+          ]
+        }
+      ],
+      "note": "COSCO 2420 vs CMA 2560",
+      "reference": "COSCO 40HQ 2420 USD，CMA 40HQ 2560 USD，COSCO 更便宜，相差 140 USD"
+    },
+    {
+      "id": "q107",
+      "type": "multihop",
+      "question": "2026年2月，COSCO 和 ONE 在宁波到洛杉矶航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        },
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "COSCO 2420 vs ONE 2600",
+      "reference": "COSCO 40HQ 2420 USD，ONE 40HQ 2600 USD，COSCO 更便宜，相差 180 USD"
+    },
+    {
+      "id": "q108",
+      "type": "multihop",
+      "question": "2026年2月，ONE 和 EVERGREEN 在宁波到纽约航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        }
+      ],
+      "note": "ONE 2290 vs EVERGREEN 2420",
+      "reference": "ONE 40HQ 2290 USD，EVERGREEN 40HQ 2420 USD，ONE 更便宜，相差 130 USD"
+    },
+    {
+      "id": "q109",
+      "type": "multihop",
+      "question": "2026年2月，ONE 和 MAERSK 在宁波到纽约航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-MAERSK-2026-02",
+          "must_contain": [
+            "2500"
+          ]
+        }
+      ],
+      "note": "ONE 2290 vs MAERSK 2500",
+      "reference": "ONE 40HQ 2290 USD，MAERSK 40HQ 2500 USD，ONE 更便宜，相差 210 USD"
+    },
+    {
+      "id": "q110",
+      "type": "multihop",
+      "question": "2026年2月，OOCL 和 COSCO 在深圳到汉堡航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-COSCO-2026-02",
+          "must_contain": [
+            "2600"
+          ]
+        }
+      ],
+      "note": "OOCL 2290 vs COSCO 2600",
+      "reference": "OOCL 40HQ 2290 USD，COSCO 40HQ 2600 USD，OOCL 更便宜，相差 310 USD"
+    },
+    {
+      "id": "q111",
+      "type": "multihop",
+      "question": "2026年2月，OOCL 和 EVERGREEN 在深圳到汉堡航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2290"
+          ]
+        },
+        {
+          "group": "rate-EVERGREEN-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "note": "OOCL 2290 vs EVERGREEN 2700",
+      "reference": "OOCL 40HQ 2290 USD，EVERGREEN 40HQ 2700 USD，OOCL 更便宜，相差 410 USD"
+    },
+    {
+      "id": "q112",
+      "type": "multihop",
+      "question": "2026年2月，ONE 和 OOCL 在上海到鹿特丹航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        },
+        {
+          "group": "rate-OOCL-2026-02",
+          "must_contain": [
+            "2560"
+          ]
+        }
+      ],
+      "note": "ONE 2420 vs OOCL 2560",
+      "reference": "ONE 40HQ 2420 USD，OOCL 40HQ 2560 USD，ONE 更便宜，相差 140 USD"
+    },
+    {
+      "id": "q113",
+      "type": "multihop",
+      "question": "2026年2月，ONE 和 CMA 在上海到鹿特丹航线上，40HQ 哪家更便宜？相差多少？",
+      "expected": [
+        {
+          "group": "rate-ONE-2026-02",
+          "must_contain": [
+            "2420"
+          ]
+        },
+        {
+          "group": "rate-CMA-2026-02",
+          "must_contain": [
+            "2700"
+          ]
+        }
+      ],
+      "note": "ONE 2420 vs CMA 2700",
+      "reference": "ONE 40HQ 2420 USD，CMA 40HQ 2700 USD，ONE 更便宜，相差 280 USD"
+    }
+  ]
+}

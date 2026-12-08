@@ -155,8 +155,11 @@ def _pack(body: str, size: int, overlap: int) -> list[str]:
     if cur.strip():
         chunks.append(cur)
 
-    # 二次清洗：去掉纯重叠产生的小尾巴
-    return [c.strip() for c in chunks if len(c.strip()) >= 20]
+    # 二次清洗：去掉纯重叠产生的小尾巴。
+    # 但**不能把所有切片都洗掉**：制度条文这类文档每个小节只有一行（如「1 级，全公司可见」），
+    # 全部短于 20 字，过滤干净后正文就变成 0 片，整篇文档会被判为「未识别到可用内容」而入库失败。
+    kept = [c.strip() for c in chunks if len(c.strip()) >= 20]
+    return kept or [c.strip() for c in chunks]
 
 
 def chunk_text(

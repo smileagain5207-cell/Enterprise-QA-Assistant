@@ -18,6 +18,7 @@ from ..config import settings
 from ..errors import public_message, request_id_of
 from ..metrics import LLM_TOKENS
 from ..rag.agent import answer_stream, tool_audit_detail
+from ..rag.analyst import answer_with_plan, looks_analytic
 from ..rag.citecheck import check_refs
 from ..rag.generate import no_context_answer, rewrite_query
 from ..rag.search import build_citations, hybrid_search
@@ -182,6 +183,36 @@ async def chat(payload: ChatIn, request: Request, user: dict = Depends(get_curre
                 prefetch: list[str] = []
                 if rate_tool and _looks_like_aggregate(question):
                     prefetch = await _prefetch_rate_totals(rate_dispatcher)
+
+                # 分析型问题走「显式计划 → 并行执行 → 综合」：能并行、能缓存、能预检。
+                if settings.agent_dag_enabled and looks_analytic(question):
+                    async for evt in answer_with_plan(
+                        question,
+                        history,
+                        pool=pool,
+                        user=user,
+                        rate_dispatcher=rate_dispatcher,
+                        on_usage=_on_usage,
+                    ):
+                        kind = evt.get("type")
+                        if kind == "token":
+                            answer_parts.append(evt["t"])
+                            yield _sse("token", {"t": evt["t"]})
+                        elif kind == "citations":
+                            citations = evt["items"]
+                            yield _sse("citations", {"items": citations})
+                        elif kind == "plan":
+                            yield _sse("plan", evt)
+                        elif kind == "step_done":
+                            yield _sse("step_done", evt)
+                        elif kind == "warning":
+                            yield _sse("warnings", {"code": evt.get("code"), "message": evt.get("message")})
+                    check = check_refs("".join(answer_parts), len(citations))
+                    if check["invalid"]:
+                        log.warning("回答引用了不存在的编号 %s（共 %d 条资料）", check["invalid"], len(citations))
+                        yield _sse("warnings", {"invalid_refs": check["invalid"], "n_citations": len(citations)})
+                    yield _sse("done", {"conversation_id": str(conversation_id)})
+                    return
 
                 async for evt in answer_stream(
                     question, rows, history, on_usage=_on_usage, on_tool=_on_tool,

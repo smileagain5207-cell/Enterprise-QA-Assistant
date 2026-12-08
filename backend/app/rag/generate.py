@@ -240,6 +240,34 @@ async def complete_answer(messages: list[dict]) -> str:
     return "".join(parts)
 
 
+async def complete_json(messages: list[dict], *, max_tokens: int = 600) -> str:
+    """非流式小请求：规划、列角色裁决这类「只要一段 JSON」的场景。
+
+    与流式分开：这些调用不需要逐字返回，希望短超时 + 小 max_tokens，
+    失败时能快速降级——规划失败不该拖慢整条问答。
+    """
+    if not settings.llm_base_url or not settings.llm_api_key:
+        raise RuntimeError("未配置 LLM_BASE_URL / LLM_API_KEY")
+
+    payload = {
+        "model": settings.llm_model,
+        "messages": messages,
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    url = settings.llm_base_url.rstrip("/") + "/chat/completions"
+    async with llm_semaphore():
+        resp = await _get_client().post(url, json=payload, headers=_llm_headers())
+    if resp.status_code >= 400:
+        raise RuntimeError(f"LLM 接口返回 {resp.status_code}：{resp.text[:300]}")
+    data = resp.json()
+    content = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    if isinstance(content, list):
+        content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return content
+
+
 def no_context_answer() -> str:
     return _NO_CONTEXT_ANSWER
 

@@ -15,6 +15,12 @@ NOTE_RE = re.compile(r"^\s*(备\s*注|注\s*[:：]|说\s*明|notes?|remark)", re
 NUMBER_RE = re.compile(r"^-?[\d,]+(?:\.\d+)?$")
 DATE_RE = re.compile(r"^\d{4}[-/年]\d{1,2}([-/月]\d{1,2}日?)?(~|至|-|—)\d{4}[-/年]\d{1,2}.*$|^\d{4}-\d{2}-\d{2}$")
 
+# 单位行：表头下面经常跟一行「USD / CBM / RT」或「（单位）」，它不是数据
+UNIT_TOKENS = {
+    "usd", "cny", "rmb", "eur", "hkd", "元", "美元", "人民币",
+    "cbm", "rt", "吨", "kg", "柜", "票", "单位", "（单位）", "(单位)", "币种",
+}
+
 
 def _is_number(value) -> bool:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -103,6 +109,14 @@ def find_title_rows(grid: SheetGrid) -> set[int]:
     return titles
 
 
+def _is_unit_row(values: list) -> bool:
+    """「USD / CBM / 元」这类单位行：不是数据，也不应算作语义表头。"""
+    texts = [str(v).strip().lower() for v in values if v is not None and str(v).strip()]
+    if not texts:
+        return False
+    return sum(1 for t in texts if t in UNIT_TOKENS) >= max(1, len(texts) // 2)
+
+
 def detect_header_rows(grid: SheetGrid, max_scan: int = 8) -> int:
     """猜表头占几行。
 
@@ -120,13 +134,15 @@ def detect_header_rows(grid: SheetGrid, max_scan: int = 8) -> int:
         if len(non_empty) <= 1:
             # 空行 / 行内只有一个值：表头还没开始，继续往下看
             continue
+        if _is_unit_row(values):
+            # 单位行（USD / CBM / （单位））不属于表头语义，也不应终止表头区
+            continue
         numeric = sum(1 for v in non_empty if _is_number(v))
         dated = sum(1 for v in non_empty if _is_date_like(v))
         if numeric + dated >= max(2, len(non_empty) * 0.3):
             break
         header_rows = r
     return header_rows
-
 
 def flatten_header(grid: SheetGrid, header_rows: int) -> list[ColumnHeader]:
     """把多级表头压成一列一个名字，并保留各级坐标。
@@ -151,12 +167,15 @@ def flatten_header(grid: SheetGrid, header_rows: int) -> list[ColumnHeader]:
             if not text:
                 continue
             coords.append(cell.coord)
-            if r == header_rows and len(text) <= 40:
+            if r == header_rows and len(text) <= 40 and text.strip().lower() not in UNIT_TOKENS:
                 leaf = text
             else:
                 parents.append(text)
         if not leaf and parents:
             leaf = parents.pop()
+            # 最后一级是单位行（USD / CBM）时继续往上取，否则列名会变成 "USD"
+            while leaf.strip().lower() in UNIT_TOKENS and parents:
+                leaf = parents.pop()
         if not leaf:
             continue
         # 父级去重并去掉与 leaf 相同的项
@@ -184,6 +203,9 @@ def classify_rows(grid: SheetGrid, header_rows: int) -> tuple[list, list, list]:
             continue
         if NOTE_RE.match(first_text) or (len(non_empty) == 1 and len(joined) > 12):
             notes.append(cells)
+            continue
+        if _is_unit_row(values):
+            # 表头下的单位行：既不进数据也不进备注，直接丢弃
             continue
         data.append(cells)
     return data, totals, notes
@@ -224,6 +246,20 @@ def melt_pivot(
     box_names: list[str] = []
     grouped: dict[tuple, dict[str, Cell | None]] = {}
 
+    # 除维度/价格列之外，还可能存在「附加费 / 里程」这类数值度量。
+    # 它们不能进分组 key（否则同一航线会被拆成多行），只取首行的值带出去。
+    measure_cols: set[int] = set()
+    for h in base_headers:
+        col_values = [
+            row[h.col - 1].value
+            for row in data
+            if len(row) >= h.col and row[h.col - 1] is not None
+        ]
+        if col_values and all(_is_number(v) for v in col_values):
+            measure_cols.add(h.col)
+    key_headers = [h for h in base_headers if h.col not in measure_cols]
+    measures: dict[tuple, dict[int, Cell | None]] = {}
+
     for row in data:
         dim_cell = row[dim_col - 1] if len(row) >= dim_col else None
         price_cell = row[price_col - 1] if len(row) >= price_col else None
@@ -234,24 +270,44 @@ def melt_pivot(
             box_names.append(box)
         key = tuple(
             (row[h.col - 1].value if len(row) >= h.col and row[h.col - 1] else None)
-            for h in base_headers
+            for h in key_headers
         )
         grouped.setdefault(key, {})[box] = price_cell
+        if key not in measures:
+            measures[key] = {
+                h.col: (row[h.col - 1] if len(row) >= h.col else None) for h in base_headers
+                if h.col in measure_cols
+            }
 
     if not grouped:
         return headers, data
 
-    new_headers = list(base_headers)
-    for box in box_names:
+    # 重排后的列号必须重编：原表头带着旧 col 下标，拼接后会和实际列错位
+    # （踩过：纵向合并长表转宽后，carrier 拿到了价格值）
+    new_headers: list[ColumnHeader] = []
+    for i, h in enumerate(base_headers, start=1):
+        new_headers.append(ColumnHeader(col=i, leaf=h.leaf, parents=h.parents, coords=h.coords))
+    for k, box in enumerate(box_names):
         new_headers.append(
-            ColumnHeader(col=0, leaf=box, parents=[by_col[price_col].leaf], coords=[])
+            ColumnHeader(
+                col=len(base_headers) + k + 1,
+                leaf=box,
+                parents=[by_col[price_col].leaf] if by_col.get(price_col) else [],
+                coords=[],
+            )
         )
 
     new_rows: list[list[Cell | None]] = []
     for key, boxes in grouped.items():
         line: list[Cell | None] = []
-        for v in key:
-            line.append(Cell(value=v, row=0, col=0, coord="") if v is not None else None)
+        measured = measures.get(key, {})
+        for h in base_headers:
+            if h.col in measure_cols:
+                line.append(measured.get(h.col))
+                continue
+            idx = next((i for i, kh in enumerate(key_headers) if kh.col == h.col), None)
+            value = key[idx] if idx is not None else None
+            line.append(Cell(value=value, row=0, col=0, coord="") if value is not None else None)
         for box in box_names:
             line.append(boxes.get(box))
         new_rows.append(line)

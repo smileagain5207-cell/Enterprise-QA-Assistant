@@ -72,7 +72,11 @@ DATE_PATTERNS = (
     "%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%Y年%m月%d日",
     "%d/%m/%Y", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S",
 )
-DATE_RANGE_RE = re.compile(r"^\s*(\S+?)\s*(?:~|至|—|-{2,}|\s+-\s+)\s*(\S+)\s*$")
+DATE_RANGE_RE = re.compile(
+    r"(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\s*[-–—]\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})"
+)
+# 区间分隔符，按「歧义小」排序：先全角/波浪，再中文，最后才是单横线（易与日期内的 - 混）
+RANGE_SEPS = ("~", "～", "至", "—", "－", "--", " - ")
 
 
 def parse_date(value: Any) -> str | None:
@@ -96,21 +100,52 @@ def parse_date(value: Any) -> str | None:
 
 
 def split_validity(text: Any) -> tuple[str | None, str | None]:
-    """"2026-03-01~2026-03-31" → (from, to)。"""
+    """把各种写法的有效期拆成 (起, 止)。
+
+    不用“一个正则搞定”的写法：单横线既是日期内部的分隔符，也可能是区间分隔符，
+    `2026-04-01-2026-05-31` 会被错误切成 `2026` + `04-01-2026-05-31`（实测踩过）。
+    所以按分隔符逐个试，**两侧都能解成日期才算数**。
+    """
     if text is None:
         return None, None
-    m = DATE_RANGE_RE.match(str(text))
-    if not m:
-        return parse_date(text), None
-    return parse_date(m.group(1)), parse_date(m.group(2))
+    raw = str(text).strip()
+    if not raw:
+        return None, None
+
+    for sep in RANGE_SEPS:
+        if sep not in raw:
+            continue
+        head, _, tail = raw.partition(sep)
+        start, end = parse_date(head), parse_date(tail)
+        if start and end:
+            return start, end
+        if start or end:
+            return start, end
+
+    m = DATE_RANGE_RE.search(raw)
+    if m:
+        return parse_date(m.group(1)), parse_date(m.group(2))
+    return parse_date(raw), None
 
 
 def to_float(value: Any) -> float | None:
+    """把各种写法的金额转成数字：`1,850` / `1,850 USD` / `USD 1,850` / `¥2,300`。
+
+    真实报价单里「带币种的字符串」比纯数字多，不识别会直接丢价，
+    而丢价是能静默进价格库的（字段为空），比报错更危险。
+    """
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    text = str(value).strip().replace(",", "").replace("，", "")
+    text = str(value).strip()
+    text = text.replace(",", "").replace("，", "").replace(" ", "")
+    # 去掉币种符号/代码、单位后缀
+    for token in ("USD", "CNY", "RMB", "EUR", "HKD", "$", "¥", "￥", "元", "/柜", "/票", "/RT"):
+        text = text.replace(token, "")
+    # 价格后缀：`1850起` / `1850以上` / `1850以内` —— 取数字本身，后缀语义交给备注
+    for suffix in ("起", "以上", "以内", "左右", "不含税", "含税"):
+        text = text.replace(suffix, "")
     m = re.match(r"^-?\d+(?:\.\d+)?$", text)
     return float(text) if m else None
 

@@ -88,6 +88,13 @@ class Settings(BaseSettings):
     llm_price_completion_per_1k: float = 0.0
     llm_price_currency: str = "CNY"
 
+    # ---- Agent 计划（DAG）----
+    agent_dag_enabled: bool = True
+    agent_max_steps: int = 4          # 单次计划最多几步
+    agent_step_retry: int = 1         # 单步失败重试次数（含首次）
+    agent_token_budget: int = 6000    # 计划预估超过它 → 降级为单步检索
+    agent_cache_ttl: int = 300        # 步骤结果缓存（同参数不重复执行）
+
     # ---- 检索 ----
     chunk_size: int = 700
     chunk_overlap: int = 120
