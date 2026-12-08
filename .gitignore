@@ -25,3 +25,6 @@ Enterprise-QA-Assistant/
 
 # 运价样本（由 scripts/make_rate_samples.py 生成，可随时重建）
 _samples/
+
+# IDE
+.idea/
